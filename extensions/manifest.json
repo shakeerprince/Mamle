@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Filmy4wap",
+    "value": "filmy4wap",
+    "version": "1.1.0",
+    "icon": "https://1filmy4wap.plus/wp-content/uploads/2024/04/cropped-play.png",
+    "description": "Movies & Web Series from 1Filmy4wap",
+    "type": "global",
+    "language": "hi",
+    "disabled": false
+  }
+]

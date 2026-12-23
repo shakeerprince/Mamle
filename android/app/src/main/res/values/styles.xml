@@ -1,0 +1,31 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+    <item name="android:textColor">@android:color/white</item>
+    <item name="android:textColorPrimary">#E0E0E0</item>
+    <item name="android:textColorSecondary">#9E9E9E</item>
+    <item name="android:editTextStyle">@style/ResetEditText</item>
+    <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+    <item name="colorPrimary">#7C4DFF</item>
+    <item name="colorAccent">#B388FF</item>
+    <item name="android:statusBarColor">#0F0F0F</item>
+    <item name="android:navigationBarColor">#0F0F0F</item>
+    <item name="android:windowBackground">#0F0F0F</item>
+    <item name="alertDialogTheme">@style/MamleAlertDialog</item>
+  </style>
+  <style name="MamleAlertDialog" parent="Theme.AppCompat.Dialog.Alert">
+    <item name="colorAccent">#B388FF</item>
+    <item name="android:textColorPrimary">#FFFFFF</item>
+    <item name="android:textColorSecondary">#B0BEC5</item>
+    <item name="android:colorBackground">#1C1C22</item>
+  </style>
+  <style name="ResetEditText" parent="@android:style/Widget.EditText">
+    <item name="android:padding">0dp</item>
+    <item name="android:textColorHint">#757575</item>
+    <item name="android:textColor">@android:color/white</item>
+  </style>
+  <style name="Theme.App.SplashScreen" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/splashscreen_background</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/splashscreen_logo</item>
+    <item name="postSplashScreenTheme">@style/AppTheme</item>
+  </style>
+</resources>

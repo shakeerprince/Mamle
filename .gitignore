@@ -1,0 +1,44 @@
+# JavaScript, Expo and local tooling
+node_modules/
+.expo/
+.expo-shared/
+/dist/
+*.tsbuildinfo
+*.log
+coverage/
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Android build and machine-local files
+.gradle/
+.kotlin/
+.cxx/
+build/
+local.properties
+*.apk
+*.aab
+*.apks
+*.hprof
+*.jsbundle
+captures/
+
+# Credentials and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.credentials
+credentials.json
+google-services.json
+key.properties
+keystore.properties
+signing.properties

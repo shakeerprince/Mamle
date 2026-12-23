@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Mamle",
+    "slug": "mamle",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "mamle",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F0F0F"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mamle.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F0F0F"
+      },
+      "package": "com.mamle.app",
+      "permissions": [
+        "android.permission.INTERNET"
+      ]
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "react-native-video",
+        {
+          "enableNotificationControls": true,
+          "enableAndroidPictureInPicture": true,
+          "androidExtensions": {
+            "useExoplayerSmoothStreaming": true,
+            "useExoplayerDash": true,
+            "useExoplayerHls": true,
+            "useExoplayerRtsp": false
+          }
+        }
+      ]
+    ]
+  }
+}
