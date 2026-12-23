@@ -20,47 +20,52 @@ import {
   DownloadIcon,
   SettingsIcon,
 } from '../components/common';
-import { useSettingsStore } from '../store/useSettingsStore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ink, useLayout } from '../components/common/Design';
 import type { RootStackParamList, MainTabParamList } from '../types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 function MainTabs() {
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
+  const { bg, width } = useLayout();
 
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
+        tabBarHideOnKeyboard: true,
+        tabBarLabelPosition: 'below-icon',
+        tabBarShowLabel: width >= 342,
+        tabBarAllowFontScaling: false,
         tabBarStyle: {
           backgroundColor: bg,
-          borderTopColor: '#1E1E1E',
+          borderTopColor: ink.hairline,
           borderTopWidth: 1,
-          height: 62,
-          paddingBottom: 8,
+          height: 62 + bottom,
+          paddingBottom: 8 + bottom,
           paddingTop: 6,
         },
-        tabBarActiveTintColor: '#7C4DFF',
-        tabBarInactiveTintColor: '#757575',
+        tabBarActiveTintColor: ink.primary,
+        tabBarInactiveTintColor: ink.muted,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: width < 390 ? 10 : 11,
           fontWeight: '600',
         },
         tabBarIcon: ({ focused, color }) => {
-          const iconColor = focused ? '#7C4DFF' : color;
+          const iconColor = focused ? ink.primary : color;
           switch (route.name) {
             case 'Home':
-              return <HomeIcon color={iconColor} size={21} />;
+              return <HomeIcon color={iconColor} size={focused ? 24 : 22} />;
             case 'Search':
-              return <SearchIcon color={iconColor} size={21} />;
+              return <SearchIcon color={iconColor} size={focused ? 24 : 22} />;
             case 'Watchlist':
-              return <BookmarkIcon color={iconColor} size={21} />;
+              return <BookmarkIcon color={iconColor} size={focused ? 24 : 22} />;
             case 'Downloads':
-              return <DownloadIcon color={iconColor} size={21} />;
+              return <DownloadIcon color={iconColor} size={focused ? 24 : 22} />;
             case 'Settings':
-              return <SettingsIcon color={iconColor} size={21} />;
+              return <SettingsIcon color={iconColor} size={focused ? 24 : 22} />;
           }
         },
       })}
@@ -79,20 +84,19 @@ function MainTabs() {
 }
 
 export default function RootNavigator() {
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
+  const { bg } = useLayout();
 
   const MamleTheme = {
     ...DefaultTheme,
     dark: true,
     colors: {
       ...DefaultTheme.colors,
-      primary: '#7C4DFF',
+      primary: ink.primary,
       background: bg,
       card: bg,
       text: '#E0E0E0',
-      border: '#1E1E1E',
-      notification: '#7C4DFF',
+      border: ink.hairline,
+      notification: ink.primary,
     },
   };
 

@@ -11,25 +11,22 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  Image,
   StatusBar,
   StyleSheet,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CategoryRow,
   EmptyState,
   LoadingSpinner,
   ExtensionIcon,
-  PlayIcon,
-  RefreshIcon,
 } from '../components/common';
 import { useProviderStore } from '../store/useProviderStore';
 import { useHistoryStore } from '../store/useHistoryStore';
-import { useWatchlistStore } from '../store/useWatchlistStore';
-import { useSettingsStore } from '../store/useSettingsStore';
+import { Brand, Chip, ink, ui, useLayout } from '../components/common/Design';
+import { SourcePicker } from '../components/common/SourcePicker';
+import { Spotlight } from '../components/common/Spotlight';
 import sandboxRuntime from '../lib/sandbox/SandboxRuntime';
 import { hydrateInstalledProviders } from '../lib/sandbox/hydrateProviders';
 import type { CatalogItem, Post, RootStackParamList } from '../types';
@@ -52,7 +49,7 @@ interface GenreShortcut extends CatalogItem {
 
 export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
+  const { edge, content, hero, top, bg, scale } = useLayout();
   const {
     providers,
     activeProviderId,
@@ -69,11 +66,6 @@ export default function HomeScreen() {
       }),
     [historyItems],
   );
-  const { addToWatchlist, removeFromWatchlist, isInWatchlist } =
-    useWatchlistStore();
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
-
   const [categories, setCategories] = useState<CategoryData[]>([]);
   const [genreShortcuts, setGenreShortcuts] = useState<GenreShortcut[]>([]);
   const [unloadedError, setUnloadedError] = useState<string | null>(null);
@@ -223,22 +215,28 @@ export default function HomeScreen() {
   }, [loadSingleCategory, targetProviders, runtimeVersion]);
 
   useEffect(() => {
-    loadContent();
+    void loadContent();
+    return () => { fetchIdRef.current++; };
   }, [loadContent]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await hydrateInstalledProviders();
-    await loadContent();
-    setRefreshing(false);
+    try {
+      await loadContent();
+    } finally {
+      setRefreshing(false);
+    }
   }, [loadContent]);
 
   const handleReloadExtensions = useCallback(async () => {
     setRehydrating(true);
-    await hydrateInstalledProviders();
-    await loadContent();
-    setRehydrating(false);
-  }, [loadContent]);
+    try {
+      // Hydration bumps runtimeVersion and triggers one refresh.
+      await hydrateInstalledProviders();
+    } finally {
+      setRehydrating(false);
+    }
+  }, []);
 
   const handleRetryCategory = useCallback(
     (idx: number) => {
@@ -266,7 +264,7 @@ export default function HomeScreen() {
 
   const progressMap: Record<string, number> = {};
   for (const item of continueWatching) {
-    if (item.duration > 0) {
+    if (item.duration > 0 && progressMap[item.post.link] === undefined) {
       progressMap[item.post.link] = item.position / item.duration;
     }
   }
@@ -277,9 +275,7 @@ export default function HomeScreen() {
     0,
   );
   const firstFetchError = categories.find((c) => c.error)?.error;
-  const featuredPost = categories.find((c) => c.posts.length > 0)?.posts[0];
-  const featuredSaved = featuredPost ? isInWatchlist(featuredPost.link) : false;
-
+  const spotlight = categories.find(c => c.posts.length)?.posts.slice(0, 5) || [];
   const failedProviders = useMemo(() => {
     const failed: { providerId: string; providerName: string; message: string }[] = [
       ...missingProviderErrors,
@@ -309,658 +305,96 @@ export default function HomeScreen() {
     [failedProviders],
   );
 
-  const headerTopPad = Math.max(insets.top + 8, 40);
-
-  if (initialized && enabledProviders.length === 0) {
-    return (
-      <View style={[styles.container, { backgroundColor: bg }]}>
-        <StatusBar barStyle="light-content" backgroundColor={bg} />
-        <View
-          style={[
-            styles.header,
-            { backgroundColor: bg, paddingTop: headerTopPad },
-          ]}
-        >
-          <Text style={styles.logo}>MAMLE</Text>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Extensions')}
-            style={styles.extensionsBtn}
-          >
-            <Text style={styles.extensionsBtnText}>+ Add Extensions</Text>
-          </TouchableOpacity>
-        </View>
-
-        <EmptyState
-          icon="🧩"
-          title="No Extensions Active"
-          subtitle="Install your built-in Filmy4wap extension or add a provider repository to start browsing and streaming."
-          actionLabel="Open Extensions Manager"
-          onAction={() => navigation.navigate('Extensions')}
-        />
-      </View>
-    );
-  }
+  const manage = () => navigation.navigate('Extensions');
+  const off = enabledProviders.length === 0;
+  const noContent = initialized && !off && !anyLoading && totalPostsCount === 0;
+  const resume = continueWatching.filter((item, i, list) =>
+    targetProviders.some(p => p.id === item.provider) &&
+    list.findIndex(other => other.post.link === item.post.link) === i
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: bg }]}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
-
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: bg, paddingTop: headerTopPad },
-        ]}
-      >
-        <View style={styles.brandRow}>
-          <Text style={styles.logo}>MAMLE</Text>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Extensions')}
-            style={styles.activePill}
-          >
-            <View style={styles.activeDot} />
-            <Text style={styles.activePillText} numberOfLines={1}>
-              {targetProviders.length === 1
-                ? targetProviders[0].name
-                : `${enabledProviders.length} active`}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            onPress={onRefresh}
-            style={styles.headerBtn}
-            disabled={refreshing || anyLoading}
-          >
-            <RefreshIcon color="#B388FF" size={17} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Extensions')}
-            style={styles.headerBtn}
-          >
-            <ExtensionIcon color="#B388FF" size={18} />
-          </TouchableOpacity>
-        </View>
+      <View style={[ui.line, { paddingTop: top, paddingBottom: 12, paddingHorizontal: edge, gap: 8 }]}>
+        <View style={{ flex: 1 }}><Brand compact={content / Math.min(1.2, scale) < 324} /></View>
+        <SourcePicker />
+        <TouchableOpacity style={ui.circle} accessibilityLabel="Manage extensions"
+          accessibilityRole="button" onPress={manage}>
+          <ExtensionIcon color={ink.primary} size={23} />
+        </TouchableOpacity>
       </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+      <ScrollView key={activeProviderId || 'all'} contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor="#7C4DFF"
-            colors={['#7C4DFF']}
-            progressBackgroundColor="#1E1E1E"
-          />
-        }
-      >
-        {/* Provider Filter Chips */}
-        {enabledProviders.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipRow}
-          >
-            <TouchableOpacity
-              style={[
-                styles.chip,
-                !activeProviderId && styles.chipActive,
-              ]}
-              onPress={() => setActiveProvider(null)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  !activeProviderId && styles.chipTextActive,
-                ]}
-              >
-                All
-              </Text>
+        refreshControl={off ? undefined : <RefreshControl refreshing={refreshing}
+          onRefresh={onRefresh} colors={[ink.primary]} progressBackgroundColor={ink.panel} />}>
+        {off && (
+          <View style={styles.welcome}>
+            <View style={styles.emblem}><Brand compact /></View>
+            <Text style={styles.headline}>{providers.length ? 'Your sources are off' : 'Welcome to Mamle'}</Text>
+            <Text style={styles.intro}>
+              {providers.length ? 'Turn on an extension to bring its titles back to Home and Search.'
+                : 'Choose an extension to start browsing movies and series. Filmy4wap is included with the app.'}
+            </Text>
+            <TouchableOpacity style={ui.button} accessibilityRole="button"
+              onPress={providers.length === 1 ? () => useProviderStore.getState().toggleProvider(providers[0].id) : manage}>
+              <ExtensionIcon color={ink.onPrimary} />
+              <Text style={ui.buttonText}>{providers.length === 1 ? 'Enable ' + providers[0].name : 'Explore extensions'}</Text>
             </TouchableOpacity>
-            {enabledProviders.map((prov) => (
-              <TouchableOpacity
-                key={prov.id}
-                style={[
-                  styles.chip,
-                  activeProviderId === prov.id && styles.chipActive,
-                ]}
-                onPress={() => setActiveProvider(prov.id)}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    activeProviderId === prov.id && styles.chipTextActive,
-                  ]}
-                >
-                  {prov.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+            {providers.length === 1 && <TouchableOpacity onPress={manage} style={{ padding: 12 }}>
+              <Text style={ui.link}>Manage extensions</Text>
+            </TouchableOpacity>}
+          </View>
         )}
-
-        {/* Extension Runtime Missing Error */}
-        {initialized && unloadedError && categories.length === 0 && (
-          <EmptyState
-            inline
-            icon="⚠️"
-            title="Extension Not Ready"
-            subtitle={unloadedError}
-            actionLabel={rehydrating ? 'Reloading...' : 'Reload Extensions'}
-            onAction={rehydrating ? undefined : handleReloadExtensions}
-            secondaryActionLabel="Open Extensions"
-            onSecondaryAction={() => navigation.navigate('Extensions')}
-          />
+        {noContent && (
+          <EmptyState inline title={unloadedError ? 'Extension unavailable' : 'No titles to show'}
+            subtitle={unloadedError || firstFetchError || 'Check your connection or try another extension.'}
+            actionLabel={rehydrating ? 'Reloading…' : 'Try again'}
+            onAction={unloadedError ? handleReloadExtensions : onRefresh}
+            secondaryActionLabel={activeProviderId && enabledProviders.length > 1 ? 'All sources' : 'Extensions'}
+            onSecondaryAction={activeProviderId && enabledProviders.length > 1 ? () => setActiveProvider(null) : manage} />
         )}
-
-        {/* All Network Fetches Failed / Returned Empty */}
-        {initialized &&
-          !unloadedError &&
-          categories.length > 0 &&
-          !anyLoading &&
-          totalPostsCount === 0 && (
-            <EmptyState
-              inline
-              icon="📡"
-              title="Couldn't Load Content"
-              subtitle={
-                firstFetchError
-                  ? `${firstFetchError}\n\nCheck your internet connection or whether your network blocks the site domain (try Private DNS 1.1.1.1).`
-                  : 'No titles returned by active extensions right now.'
-              }
-              actionLabel="Retry Now"
-              onAction={onRefresh}
-              secondaryActionLabel={
-                activeProviderId && enabledProviders.length > 1
-                  ? 'Show All Active'
-                  : 'Extensions'
-              }
-              onSecondaryAction={
-                activeProviderId && enabledProviders.length > 1
-                  ? () => setActiveProvider(null)
-                  : () => navigation.navigate('Extensions')
-              }
-            />
-          )}
-
-        {/* Featured Spotlight Skeleton while initial load runs */}
-        {anyLoading && !featuredPost && categories.length > 0 && (
-          <View style={styles.heroSkeleton} />
-        )}
-
-        {/* CloudStream-style Featured Spotlight */}
-        {featuredPost && (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            style={styles.heroCard}
-            onPress={() => handlePostPress(featuredPost)}
-          >
-            {featuredPost.image ? (
-              <Image
-                source={{ uri: featuredPost.image }}
-                style={styles.heroImage}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={styles.heroFallbackBg} />
-            )}
-            <View style={styles.heroScrimTop} />
-            <View style={styles.heroScrimBottom} />
-            <View style={styles.heroOverlayContent}>
-              <View style={styles.heroBadges}>
-                <View style={styles.heroFeaturedTag}>
-                  <Text style={styles.heroFeaturedTagText}>FEATURED</Text>
-                </View>
-                {featuredPost.quality && (
-                  <View style={styles.heroBadge}>
-                    <Text style={styles.heroBadgeText}>
-                      {featuredPost.quality}
-                    </Text>
-                  </View>
-                )}
-                {featuredPost.type && (
-                  <View style={styles.heroTypeBadge}>
-                    <Text style={styles.heroTypeBadgeText}>
-                      {featuredPost.type === 'series' ? 'SERIES' : 'MOVIE'}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              <Text style={styles.heroTitle} numberOfLines={2}>
-                {featuredPost.title}
-              </Text>
-
-              <View style={styles.heroActions}>
-                <TouchableOpacity
-                  style={styles.heroPlayBtn}
-                  onPress={() => handlePostPress(featuredPost)}
-                >
-                  <PlayIcon color="#FFFFFF" size={14} />
-                  <Text style={styles.heroPlayText}>Watch Now</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.heroSaveBtn,
-                    featuredSaved && styles.heroSaveBtnActive,
-                  ]}
-                  onPress={() => {
-                    const provId =
-                      featuredPost.provider || targetProviders[0]?.id || '';
-                    if (featuredSaved) {
-                      removeFromWatchlist(featuredPost.link);
-                    } else {
-                      addToWatchlist(featuredPost, provId);
-                    }
-                  }}
-                >
-                  <Text style={styles.heroSaveText}>
-                    {featuredSaved ? '✓ Saved' : '+ My List'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </TouchableOpacity>
-        )}
-
-        {/* Quick Genre Shortcuts */}
-        {genreShortcuts.length > 0 && totalPostsCount > 0 && (
-          <View style={styles.genreSection}>
-            <Text style={styles.genreLabel}>QUICK CATEGORIES</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.genreRow}
-            >
+        {!initialized && !off && <LoadingSpinner message="Loading extensions…" />}
+        {anyLoading && !spotlight.length && <View style={{ marginHorizontal: edge, height: hero, backgroundColor: ink.panel, borderRadius: 22, marginBottom: 32 }} />}
+        {spotlight.length > 0 && <Spotlight key={content + spotlight[0].link} posts={spotlight} open={handlePostPress} />}
+        {!!totalPostsCount && !!genreShortcuts.length && (
+          <View style={{ marginBottom: 22 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: edge, gap: 8 }}>
               {genreShortcuts.map((g, idx) => (
-                <TouchableOpacity
-                  key={`${g.providerId}-${g.filter}-${idx}`}
-                  style={styles.genreChip}
-                  onPress={() =>
-                    navigation.navigate('Category', {
-                      title: g.title,
-                      filter: g.filter,
-                      providerId: g.providerId,
-                    })
-                  }
-                >
-                  <Text style={styles.genreChipText}>{g.title}</Text>
-                </TouchableOpacity>
+                <Chip key={g.providerId + idx} label={g.title} onPress={() => navigation.navigate('Category', {
+                  title: g.title, filter: g.filter, providerId: g.providerId,
+                })} />
               ))}
             </ScrollView>
           </View>
         )}
-
-        {/* Continue Watching */}
-        {continueWatching.length > 0 && (
-          <CategoryRow
-            title="Continue Watching"
-            posts={continueWatching.map((item) => item.post)}
-            onPostPress={handlePostPress}
-            progressMap={progressMap}
-          />
-        )}
-
-        {/* Category Rows (only show if loading or some posts loaded / partial failure) */}
-        {(anyLoading || totalPostsCount > 0) &&
-          categories
-            .filter(
-              (cat) =>
-                !(
-                  totalPostsCount > 0 &&
-                  !cat.loading &&
-                  cat.posts.length === 0 &&
-                  failedProviderIds.has(cat.providerId)
-                ),
-            )
-            .map((cat) => {
-              const originalIndex = categories.indexOf(cat);
-              return (
-                <CategoryRow
-                  key={`${cat.providerId}-${cat.filter}-${originalIndex}`}
-                  title={cat.title}
-                  posts={cat.posts}
-                  onPostPress={handlePostPress}
-                  loading={cat.loading}
-                  error={cat.error}
-                  onRetry={() => handleRetryCategory(originalIndex)}
-                  onSeeAll={() =>
-                    navigation.navigate('Category', {
-                      title: cat.title,
-                      filter: cat.filter,
-                      providerId: cat.providerId,
-                    })
-                  }
-                />
-              );
-            })}
-
-        {/* Partial Provider Diagnostic Banner (when some providers work and one is blocked) */}
-        {totalPostsCount > 0 && failedProviders.length > 0 && (
-          <View style={styles.diagnosticCard}>
+        {resume.length > 0 && <CategoryRow title="Continue watching" onPostPress={handlePostPress}
+          posts={resume.map(item => ({ ...item.post, provider: item.provider }))} progressMap={progressMap} />}
+        {(anyLoading || totalPostsCount > 0) && categories.map((cat, idx) => {
+          if (failedProviderIds.has(cat.providerId)) return null;
+          return <CategoryRow key={cat.providerId + cat.filter + idx} title={cat.title}
+            posts={cat.posts} loading={cat.loading} error={cat.error}
+            onPostPress={handlePostPress} onRetry={() => handleRetryCategory(idx)}
+            onSeeAll={() => navigation.navigate('Category', {
+              title: cat.title, filter: cat.filter, providerId: cat.providerId,
+            })} />;
+        })}
+        {totalPostsCount > 0 && failedProviders.length > 0 &&
+          <View style={[ui.panel, ui.line, { marginHorizontal: edge }]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.diagnosticTitle}>
-                {failedProviders.map((f) => f.providerName).join(', ')}{' '}
-                unavailable
-              </Text>
-              <Text style={styles.diagnosticMsg} numberOfLines={2}>
-                {failedProviders[0].message}
-              </Text>
+              <Text style={ui.label}>{failedProviders.map(f => f.providerName).join(', ')} unavailable</Text>
+              <Text style={ui.meta} numberOfLines={2}>{failedProviders[0].message}</Text>
             </View>
-            <TouchableOpacity
-              style={styles.diagnosticBtn}
-              onPress={onRefresh}
-            >
-              <Text style={styles.diagnosticBtnText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {!initialized && <LoadingSpinner message="Initializing extensions..." />}
-
-        <View style={{ height: 40 }} />
+            <TouchableOpacity onPress={onRefresh} style={ui.chip}><Text style={ui.link}>Retry</Text></TouchableOpacity>
+          </View>}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  logo: {
-    color: '#7C4DFF',
-    fontSize: 23,
-    fontWeight: '900',
-    letterSpacing: 2.5,
-  },
-  activePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#181818',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-    maxWidth: 150,
-  },
-  activeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#69F0AE',
-  },
-  activePillText: {
-    color: '#CFCFCF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#1E1E1E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  extensionsBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  extensionsBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  diagnosticCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#191522',
-    borderWidth: 1,
-    borderColor: '#3A2D5C',
-  },
-  diagnosticTitle: {
-    color: '#E0E0E0',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  diagnosticMsg: {
-    color: '#9E9E9E',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  diagnosticBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  diagnosticBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  chipRow: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 18,
-    backgroundColor: '#1E1E1E',
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  chipActive: {
-    backgroundColor: '#7C4DFF',
-    borderColor: '#7C4DFF',
-  },
-  chipText: {
-    color: '#9E9E9E',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
-  heroSkeleton: {
-    marginHorizontal: 16,
-    marginBottom: 20,
-    height: 236,
-    borderRadius: 14,
-    backgroundColor: '#1A1A1A',
-    borderWidth: 1,
-    borderColor: '#252525',
-  },
-  heroCard: {
-    marginHorizontal: 16,
-    marginBottom: 18,
-    height: 236,
-    borderRadius: 14,
-    overflow: 'hidden',
-    backgroundColor: '#1E1E1E',
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
-  heroFallbackBg: {
-    flex: 1,
-    backgroundColor: '#231D35',
-  },
-  heroScrimTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 90,
-    backgroundColor: 'rgba(10, 10, 12, 0.25)',
-  },
-  heroScrimBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 170,
-    backgroundColor: 'rgba(10, 10, 12, 0.72)',
-  },
-  heroOverlayContent: {
-    position: 'absolute',
-    bottom: 14,
-    left: 14,
-    right: 14,
-  },
-  heroBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 6,
-  },
-  heroFeaturedTag: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  heroFeaturedTagText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  heroBadge: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  heroBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  heroTypeBadge: {
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  heroTypeBadgeText: {
-    color: '#B388FF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '800',
-    lineHeight: 22,
-    marginBottom: 10,
-  },
-  heroActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  heroPlayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 20,
-  },
-  heroPlayText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  heroSaveBtn: {
-    backgroundColor: 'rgba(30, 30, 30, 0.88)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#3A3A3A',
-  },
-  heroSaveBtnActive: {
-    borderColor: '#7C4DFF',
-  },
-  heroSaveText: {
-    color: '#E0E0E0',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  genreSection: {
-    marginBottom: 18,
-  },
-  genreLabel: {
-    color: '#757575',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  genreRow: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  genreChip: {
-    backgroundColor: '#181818',
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  genreChipText: {
-    color: '#D0D0D0',
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  welcome: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', justifyContent: 'center', alignItems: 'center', padding: 26 },
+  emblem: { height: 84, width: 84, borderRadius: 28, backgroundColor: ink.tint, alignItems: 'center', justifyContent: 'center', marginBottom: 24, transform: [{ rotate: '-6deg' }] },
+  headline: { fontSize: 27, letterSpacing: -0.8, fontWeight: '900', color: ink.text, textAlign: 'center' },
+  intro: { fontSize: 16, color: ink.muted, textAlign: 'center', lineHeight: 24, marginTop: 12, marginBottom: 26 },
 });

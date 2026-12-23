@@ -11,10 +11,9 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EmptyState, PlayIcon } from '../components/common';
+import { ink, Masthead, ui, useLayout } from '../components/common/Design';
+import { EmptyState, PlayIcon, DownloadIcon } from '../components/common';
 import { useDownloadStore } from '../store/useDownloadStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import type { DownloadItem, RootStackParamList } from '../types';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -28,10 +27,9 @@ function formatBytes(bytes?: number): string {
 
 export default function DownloadsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
+  const { edge, bg, width } = useLayout();
+  const gutter = Math.max(edge, (width - 760) / 2);
   const { items, cancelDownload, removeDownload } = useDownloadStore();
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
 
   const handlePlayOffline = (item: DownloadItem) => {
     if (item.status !== 'completed' || !item.filePath) return;
@@ -156,29 +154,23 @@ export default function DownloadsScreen() {
     <View style={[styles.container, { backgroundColor: bg }]}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
 
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 8, 40) },
-        ]}
-      >
-        <Text style={styles.headerTitle}>Downloads</Text>
-        {items.length > 0 && (
-          <Text style={styles.count}>{items.length} file(s)</Text>
-        )}
-      </View>
+      <Masthead title="Downloads">
+        {!!items.length && <Text style={ui.meta}>{items.length} {items.length === 1 ? 'file' : 'files'}</Text>}
+      </Masthead>
 
       {items.length === 0 ? (
         <EmptyState
-          title="No Downloads Yet"
-          subtitle="Tap Sources on any movie or series to download MP4/MKV files for offline viewing."
+          icon={<DownloadIcon color={ink.primary} size={28} />}
+          title="No downloads yet"
+          subtitle="Open Sources on a title or tap an episode. Use the download icon beside an available stream."
+          actionLabel="Browse titles" onAction={() => navigation.navigate('MainTabs', { screen: 'Home' })}
         />
       ) : (
         <FlatList
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingHorizontal: gutter }]}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -190,41 +182,24 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 12,
-  },
-  headerTitle: {
-    color: '#E0E0E0',
-    fontSize: 26,
-    fontWeight: '800',
-  },
-  count: {
-    color: '#616161',
-    fontSize: 13,
-  },
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 80,
   },
   card: {
     flexDirection: 'row',
-    backgroundColor: '#181818',
+    backgroundColor: ink.panel,
     borderRadius: 12,
     marginBottom: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#222222',
+    borderColor: ink.lifted,
     alignItems: 'center',
   },
   poster: {
     width: 72,
     height: 104,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
   },
   info: {
     flex: 1,
@@ -232,13 +207,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   title: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 4,
   },
   serverText: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 12,
     marginBottom: 6,
   },
@@ -247,16 +222,16 @@ const styles = StyleSheet.create({
   },
   progressTrack: {
     height: 4,
-    backgroundColor: '#2A2A2A',
+    backgroundColor: ink.hairline,
     borderRadius: 2,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#7C4DFF',
+    backgroundColor: ink.action,
   },
   statusText: {
-    color: '#B388FF',
+    color: ink.primary,
     fontSize: 11,
   },
   completedText: {
@@ -278,7 +253,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#7C4DFF',
+    backgroundColor: ink.action,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -286,7 +261,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#252525',
+    backgroundColor: ink.lifted,
     alignItems: 'center',
     justifyContent: 'center',
   },

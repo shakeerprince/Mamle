@@ -7,6 +7,9 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { ink, useLayout } from './Design';
+import { ExtensionIcon } from './SvgIcons';
+
 interface LoadingSpinnerProps {
   message?: string;
   size?: 'small' | 'large';
@@ -18,22 +21,23 @@ export function LoadingSpinner({
   size = 'large',
   fullScreen = false,
 }: LoadingSpinnerProps) {
+  const { bg } = useLayout();
   const content = (
     <View style={styles.inner}>
-      <ActivityIndicator size={size} color="#7C4DFF" />
+      <ActivityIndicator size={size} color={ink.primary} />
       {message && <Text style={styles.message}>{message}</Text>}
     </View>
   );
 
   if (fullScreen) {
-    return <View style={styles.fullScreen}>{content}</View>;
+    return <View style={[styles.fullScreen, { backgroundColor: bg }]}>{content}</View>;
   }
 
   return <View style={styles.container}>{content}</View>;
 }
 
 interface EmptyStateProps {
-  icon?: string;
+  icon?: React.ReactNode;
   title: string;
   subtitle?: string;
   actionLabel?: string;
@@ -44,7 +48,7 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({
-  icon = '📭',
+  icon = <ExtensionIcon size={28} color={ink.primary} />,
   title,
   subtitle,
   actionLabel,
@@ -61,7 +65,7 @@ export function EmptyState({
       ]}
     >
       <View style={styles.emptyIcon}>
-        <Text style={styles.emptyIconText}>{icon}</Text>
+        {typeof icon === 'string' ? <Text style={styles.emptyIconText}>{icon}</Text> : icon}
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       {subtitle && <Text style={styles.emptySubtitle}>{subtitle}</Text>}
@@ -111,7 +115,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   message: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 14,
     marginTop: 8,
   },
@@ -119,10 +123,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 32,
+    padding: 24,
+    maxWidth: 560,
+    alignSelf: 'center',
   },
   emptyContainerInline: {
-    flex: 0,
+    flexGrow: 0,
+    flexBasis: 'auto',
     minHeight: 280,
     paddingVertical: 44,
   },
@@ -130,7 +137,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -147,7 +154,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptySubtitle: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 14,
     textAlign: 'center',
     marginTop: 8,
@@ -161,18 +168,18 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   primaryBtn: {
-    backgroundColor: '#7C4DFF',
+    backgroundColor: ink.primary,
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: 10,
   },
   primaryBtnText: {
-    color: '#FFFFFF',
+    color: ink.onPrimary,
     fontSize: 14,
     fontWeight: '700',
   },
   secondaryBtn: {
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     paddingHorizontal: 16,
     paddingVertical: 11,
     borderRadius: 10,

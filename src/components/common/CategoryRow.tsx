@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { ink, ui, useLayout } from './Design';
 import { MediaCard } from './MediaCard';
 import type { Post } from '../../types';
 
@@ -30,30 +31,31 @@ export function CategoryRow({
   onRetry,
   progressMap,
 }: CategoryRowProps) {
+  const { edge, rail, columns, gap } = useLayout();
   if (!loading && !error && posts.length === 0) return null;
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
+      <View style={[styles.header, { paddingHorizontal: edge }]}>
+        <Text numberOfLines={2} style={styles.title}>{title}</Text>
         {onSeeAll && !error && (
-          <TouchableOpacity onPress={onSeeAll} hitSlop={8}>
-            <Text style={styles.seeAll}>See All ›</Text>
+          <TouchableOpacity onPress={onSeeAll} accessibilityRole="button" accessibilityLabel={`See all ${title}`} hitSlop={10}>
+            <Text style={styles.seeAll}>See all  ›</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {loading ? (
-        <View style={styles.loadingContainer}>
-          {[1, 2, 3, 4].map((i) => (
-            <View key={i} style={styles.skeletonWrap}>
+        <View style={[styles.loadingContainer, { paddingLeft: edge, gap }]}>
+          {Array.from({length: columns + 1}, (_, i) => (
+            <View key={i} style={[styles.skeletonWrap, { width: rail }]}>
               <View style={styles.skeleton} />
               <View style={styles.skeletonText} />
             </View>
           ))}
         </View>
       ) : error && posts.length === 0 ? (
-        <View style={styles.errorBox}>
+        <View style={[styles.errorBox, { marginHorizontal: edge }]}>
           <Text style={styles.errorText} numberOfLines={2}>
             {error}
           </Text>
@@ -69,9 +71,12 @@ export function CategoryRow({
           keyExtractor={(item, index) => `${item.link}-${index}`}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={{ paddingHorizontal: edge, gap }}
+          initialNumToRender={columns + 1}
+          windowSize={5}
           renderItem={({ item }) => (
             <MediaCard
+              width={rail}
               post={item}
               onPress={onPostPress}
               progress={progressMap?.[item.link]}
@@ -84,79 +89,16 @@ export function CategoryRow({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginBottom: 22,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 10,
-  },
-  title: {
-    color: '#E0E0E0',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  seeAll: {
-    color: '#B388FF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  listContent: {
-    paddingLeft: 16,
-    paddingRight: 6,
-  },
-  loadingContainer: {
-    flexDirection: 'row',
-    paddingLeft: 16,
-    gap: 10,
-  },
-  skeletonWrap: {
-    gap: 6,
-  },
-  skeleton: {
-    width: 112,
-    height: 166,
-    borderRadius: 10,
-    backgroundColor: '#1E1E1E',
-  },
-  skeletonText: {
-    width: 92,
-    height: 11,
-    borderRadius: 4,
-    backgroundColor: '#191919',
-  },
-  errorBox: {
-    marginHorizontal: 16,
-    backgroundColor: '#181818',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  errorText: {
-    flex: 1,
-    color: '#9E9E9E',
-    fontSize: 12,
-  },
-  retryChip: {
-    backgroundColor: '#262038',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#7C4DFF',
-  },
-  retryChipText: {
-    color: '#B388FF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  container: { marginBottom: 24 },
+  header: { ...ui.line, marginBottom: 12 },
+  title: { ...ui.heading, fontSize: 19 },
+  seeAll: ui.link,
+  loadingContainer: { flexDirection: 'row' },
+  skeletonWrap: { gap: 8 },
+  skeleton: { width: '100%', aspectRatio: 0.68, borderRadius: 13, backgroundColor: ink.panel },
+  skeletonText: { width: '75%', height: 12, borderRadius: 4, backgroundColor: ink.panel },
+  errorBox: { ...ui.line, ...ui.panel },
+  errorText: { ...ui.meta, flex: 1 },
+  retryChip: { ...ui.chip, backgroundColor: ink.tint },
+  retryChipText: ui.link,
 });

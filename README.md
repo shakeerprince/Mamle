@@ -8,7 +8,15 @@ An Android video player with extension-based browsing, search, a watchlist, play
 
 Android 7.0 or newer · Universal APK · 89.7 MiB
 
-## Install on your phone
+## UI preview
+
+[Download the separate 1.1.0-preview.1 preview](https://github.com/shakeerprince/Mamle/releases/download/v1.1.0-preview.1/Mamle-v1.1.0-preview.1.apk) or [read the preview notes](https://github.com/shakeerprince/Mamle/releases/tag/v1.1.0-preview.1).
+
+The preview uses the same Android app ID as the stable version. Installing it updates Mamle in place. Returning to an older Android version code may require uninstalling the preview, which removes local app data.
+
+Open **Explore extensions** and tap **Install and enable** for the bundled provider. Tap the source name on Home or Search to choose a provider or switch extensions on and off. The lightning icon opens the full manager. Swipe Spotlight to discover titles and tap **Save** to add one to Library.
+
+## Install the stable version on your phone
 
 1. Tap **Download Mamle 1.0.0 for Android** above. If you're on the release page, choose **Mamle-v1.0.0.apk** under **Assets**.
 2. Open the downloaded APK and tap **Install**. If Android prompts you, allow installation from the browser or file manager you used. You can turn that permission off afterward.
@@ -34,7 +42,7 @@ npm ci
 npm --prefix extensions ci
 node extensions/build.js
 npm run typecheck
-node --test extensions/test-filmy4wap.cjs
+node --test test-ui.cjs extensions/test-filmy4wap.cjs
 ```
 
 For development, start an Android emulator or connect a device, then run `npm run android`.

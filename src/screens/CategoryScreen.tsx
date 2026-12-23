@@ -1,21 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
-  Text,
-  FlatList,
-  TouchableOpacity,
   StatusBar,
-  StyleSheet,
-  Dimensions,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MediaCard, LoadingSpinner, EmptyState } from '../components/common';
-import { useSettingsStore } from '../store/useSettingsStore';
+import { LoadingSpinner, EmptyState } from '../components/common';
+import { Masthead, useLayout } from '../components/common/Design';
+import { PosterGrid } from '../components/common/PosterGrid';
 import sandboxRuntime from '../lib/sandbox/SandboxRuntime';
 import { hydrateInstalledProviders } from '../lib/sandbox/hydrateProviders';
 import type { Post, RootStackParamList } from '../types';
@@ -23,16 +18,10 @@ import type { Post, RootStackParamList } from '../types';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type RouteProp = NativeStackScreenProps<RootStackParamList, 'Category'>['route'];
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const CARD_WIDTH = (SCREEN_WIDTH - 32 - 20) / 3;
-
 export default function CategoryScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<RouteProp>();
-  const insets = useSafeAreaInsets();
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
-
+  const { bg } = useLayout();
   const { title, filter, providerId } = route.params;
 
   const [posts, setPosts] = useState<Post[]>([]);
@@ -103,112 +92,17 @@ export default function CategoryScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: bg }]}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
-
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 10, 44) },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backPill}
-          hitSlop={10}
-        >
-          <Text style={styles.backBtn}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={{ width: 64 }} />
-      </View>
-
-      {loading ? (
-        <LoadingSpinner fullScreen message="Loading titles..." />
-      ) : posts.length === 0 ? (
-        <EmptyState
-          icon={fetchError ? '📡' : '📭'}
-          title={fetchError ? 'Failed to Load' : 'Nothing Found'}
-          subtitle={fetchError || 'No titles returned for this category.'}
-          actionLabel="Retry"
-          onAction={reloadFirstPage}
-        />
-      ) : (
-        <FlatList
-          data={posts}
-          keyExtractor={(item, idx) => `${item.link}-${idx}`}
-          numColumns={3}
-          contentContainerStyle={[
-            styles.grid,
-            { paddingBottom: Math.max(insets.bottom + 24, 40) },
-          ]}
-          columnWrapperStyle={styles.row}
-          showsVerticalScrollIndicator={false}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.4}
-          renderItem={({ item }) => (
-            <MediaCard
-              post={item}
-              width={CARD_WIDTH}
-              onPress={(p) =>
-                navigation.navigate('Detail', {
-                  post: p,
-                  provider: p.provider || providerId,
-                })
-              }
-            />
-          )}
-          ListFooterComponent={
-            loadingMore ? <LoadingSpinner size="small" /> : null
-          }
-        />
-      )}
+      <Masthead title={title} back={() => navigation.goBack()} />
+      {loading ? <LoadingSpinner fullScreen message="Loading titles…" /> :
+        !posts.length ? (
+          <EmptyState title={fetchError ? 'Could not load titles' : 'Nothing here yet'}
+            subtitle={fetchError || 'This category has no titles.'} actionLabel="Try again" onAction={reloadFirstPage} />
+        ) : (
+          <PosterGrid posts={posts} more={handleLoadMore} loadingMore={loadingMore}
+            open={post => navigation.navigate('Detail', { post, provider: providerId })} />
+        )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E1E1E',
-  },
-  backPill: {
-    backgroundColor: '#1E1E1E',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#2E2E2E',
-  },
-  backBtn: {
-    color: '#B388FF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  headerTitle: {
-    flex: 1,
-    color: '#E0E0E0',
-    fontSize: 18,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginHorizontal: 8,
-  },
-  grid: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-  },
-  row: {
-    justifyContent: 'flex-start',
-    gap: 10,
-  },
-});

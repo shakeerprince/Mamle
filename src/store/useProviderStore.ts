@@ -118,6 +118,7 @@ export const useProviderStore = create<ProviderState>()(
 
       toggleProvider: (providerId) =>
         set((state) => ({
+          activeProviderId: state.activeProviderId === providerId ? null : state.activeProviderId,
           providers: state.providers.map((p) =>
             p.id === providerId ? { ...p, enabled: !p.enabled } : p,
           ),

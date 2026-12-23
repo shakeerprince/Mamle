@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ink, Masthead, useLayout } from '../components/common/Design';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProviderStore } from '../store/useProviderStore';
 import { useHistoryStore } from '../store/useHistoryStore';
@@ -31,14 +31,14 @@ const QUALITIES: Array<'auto' | '1080p' | '720p' | '480p' | '360p'> = [
 
 export default function SettingsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
+  const { edge, bg, width } = useLayout();
+  const gutter = Math.max(edge, (width - 760) / 2);
   const settings = useSettingsStore();
   const providers = useProviderStore((s) => s.providers);
   const clearHistory = useHistoryStore((s) => s.clearHistory);
   const clearWatchlist = useWatchlistStore((s) => s.clearWatchlist);
   const [showQualityModal, setShowQualityModal] = useState(false);
 
-  const bg = settings.theme === 'amoled' ? '#000000' : '#0F0F0F';
   const activeProviders = providers.filter((p) => p.enabled);
   const extensionsSummary =
     activeProviders.length > 0
@@ -63,17 +63,10 @@ export default function SettingsScreen() {
     <View style={[styles.container, { backgroundColor: bg }]}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
 
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 8, 40) },
-        ]}
-      >
-        <Text style={styles.headerTitle}>Settings</Text>
-      </View>
+      <Masthead title="Settings" />
 
       <ScrollView
-        style={styles.scrollView}
+        style={[styles.scrollView, { marginHorizontal: gutter }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Extensions */}
@@ -98,7 +91,7 @@ export default function SettingsScreen() {
           style={styles.settingItem}
           onPress={() => setShowQualityModal(true)}
         >
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Default Quality</Text>
             <Text style={styles.settingDescription}>
               {settings.defaultQuality.toUpperCase()}
@@ -117,7 +110,7 @@ export default function SettingsScreen() {
           <Switch
             value={settings.autoPlay}
             onValueChange={settings.setAutoPlay}
-            trackColor={{ false: '#333', true: '#7C4DFF' }}
+            trackColor={{ false: '#333', true: ink.primary }}
             thumbColor="#FFFFFF"
           />
         </View>
@@ -130,7 +123,7 @@ export default function SettingsScreen() {
             )
           }
         >
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Player Mode</Text>
             <Text style={styles.settingDescription}>
               {settings.externalPlayer === 'none'
@@ -152,7 +145,7 @@ export default function SettingsScreen() {
             )
           }
         >
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Theme</Text>
             <Text style={styles.settingDescription}>
               {settings.theme === 'dark'
@@ -170,7 +163,7 @@ export default function SettingsScreen() {
           style={styles.settingItem}
           onPress={handleClearHistory}
         >
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Clear Watch History</Text>
             <Text style={styles.settingDescription}>
               Remove all watch history and resume positions
@@ -182,7 +175,7 @@ export default function SettingsScreen() {
           style={styles.settingItem}
           onPress={handleClearWatchlist}
         >
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Clear Library</Text>
             <Text style={styles.settingDescription}>
               Remove all saved titles
@@ -194,10 +187,10 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>ABOUT</Text>
 
         <View style={styles.settingItem}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Mamle</Text>
             <Text style={styles.settingDescription}>
-              Version 1.0.0 • Extension-based MP4 & HLS player
+              Version 1.1.0-preview.1
             </Text>
           </View>
         </View>
@@ -245,26 +238,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 12,
-  },
-  headerTitle: {
-    color: '#E0E0E0',
-    fontSize: 26,
-    fontWeight: '800',
-  },
   scrollView: {
     flex: 1,
   },
   sectionTitle: {
-    color: '#7C4DFF',
+    color: ink.primary,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 1.2,
     paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingTop: 14,
     paddingBottom: 8,
   },
   settingItem: {
@@ -273,21 +256,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E1E1E',
+    backgroundColor: ink.panel, borderRadius: 14, marginBottom: 5,
   },
   settingLabel: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 15,
     fontWeight: '500',
   },
   settingDescription: {
-    color: '#616161',
+    color: ink.muted,
     fontSize: 13,
     marginTop: 2,
   },
   chevron: {
-    color: '#616161',
+    color: ink.muted,
     fontSize: 24,
     fontWeight: '300',
   },
@@ -298,15 +280,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalBox: {
+    maxWidth: 480,
     width: '80%',
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#2A2A2A',
+    borderColor: ink.hairline,
   },
   modalTitle: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 12,
@@ -316,15 +299,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 10,
     marginBottom: 6,
-    backgroundColor: '#252525',
+    backgroundColor: ink.lifted,
   },
   modalOptionActive: {
     backgroundColor: 'rgba(124, 77, 255, 0.25)',
     borderWidth: 1,
-    borderColor: '#7C4DFF',
+    borderColor: ink.primary,
   },
   modalOptionText: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 14,
     fontWeight: '600',
   },

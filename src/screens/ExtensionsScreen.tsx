@@ -8,19 +8,17 @@ import {
   Switch,
   Alert,
   StatusBar,
-  Image,
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Chip, ink, Masthead, ui, useLayout } from '../components/common/Design';
 import { useProviderStore } from '../store/useProviderStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import sandboxRuntime from '../lib/sandbox/SandboxRuntime';
 import localExtensions from '../lib/sandbox/localExtensions.json';
 import type { LocalBundle } from '../lib/sandbox/hydrateProviders';
-import { EmptyState } from '../components/common';
+import { RefreshIcon, ExtensionIcon } from '../components/common';
 import type {
   InstalledProvider,
   ProviderManifest,
@@ -39,7 +37,8 @@ interface TestResult {
 
 export default function ExtensionsScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
+  const { bg, edge, width, bottom } = useLayout();
+  const [repositories, setRepositories] = useState(false);
   const {
     repos,
     providers,
@@ -51,8 +50,6 @@ export default function ExtensionsScreen() {
     toggleProvider,
     bumpRuntimeVersion,
   } = useProviderStore();
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
 
   const [repoInput, setRepoInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -238,7 +235,7 @@ export default function ExtensionsScreen() {
       const input = (overrideInput ?? repoInput).trim();
       if (!input) return;
 
-      let repoUrl = input;
+      let repoUrl = input.startsWith('github.com/') ? 'https://' + input : input;
       if (
         !input.startsWith('http://') &&
         !input.startsWith('https://') &&
@@ -316,6 +313,7 @@ export default function ExtensionsScreen() {
       try {
         await sandboxRuntime.loadProvider(repo.url, manifest, providerId, true);
         installProvider(repo.id, manifest, true);
+        setRepositories(false);
         bumpRuntimeVersion();
 
         setStatusBanner({
@@ -422,10 +420,11 @@ export default function ExtensionsScreen() {
             );
           }
         }
+        if (!sandboxRuntime.getProvider(provider.id)) throw new Error('Extension unavailable. Check its repository.');
         bumpRuntimeVersion();
         setStatusBanner({
           type: 'success',
-          message: `${provider.name} reloaded cleanly.`,
+          message: `${provider.name} reloaded.`,
         });
       } catch (error: any) {
         setStatusBanner({
@@ -562,913 +561,208 @@ export default function ExtensionsScreen() {
     );
   };
 
+  const remaining = localBundles.filter(bundle =>
+    !providers.some(p => p.id === LOCAL_REPO_ID + '/' + bundle.manifest.value));
+  const remote = repos.filter(r => r.sourceType !== 'local' && r.url !== 'local://bundled');
+  const gutter = Math.max(edge, (width - 760) / 2);
+
   return (
-    <View style={[styles.container, { backgroundColor: bg }]}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
-
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 10, 44) },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={goBack}
-          style={styles.backPill}
-          hitSlop={8}
-        >
-          <Text style={styles.backBtn}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Extensions</Text>
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>
-            {activeProviders.length} active
-          </Text>
-        </View>
+      <Masthead title="Extensions" back={goBack}>
+        <Text style={[ui.meta, { color: activeProviders.length ? ink.mint : ink.muted }]}>
+          {activeProviders.length} active
+        </Text>
+      </Masthead>
+      <View style={{ marginBottom: 16 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8 }}>
+          <Chip active={!repositories} label="Providers" onPress={() => setRepositories(false)} />
+          <Chip active={repositories} label="Repositories" onPress={() => setRepositories(true)} />
+        </ScrollView>
       </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Status Banner with direct shortcut back to Home */}
+      <ScrollView key={String(repositories)} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 14, paddingHorizontal: gutter, paddingBottom: bottom + 12 }}>
         {statusBanner && (
-          <View
-            style={[
-              styles.banner,
-              statusBanner.type === 'success'
-                ? styles.bannerSuccess
-                : styles.bannerError,
-            ]}
-          >
-            <Text style={styles.bannerText} numberOfLines={3}>
+          <TouchableOpacity style={[ui.line, styles.notice]} onPress={() => setStatusBanner(null)}
+            accessibilityRole="button" accessibilityHint="Dismiss message">
+            <Text style={[ui.meta, { flex: 1, color: statusBanner.type === 'error' ? ink.danger : ink.mint }]}>
               {statusBanner.message}
             </Text>
-            {statusBanner.type === 'success' && activeProviders.length > 0 && (
-              <TouchableOpacity style={styles.bannerBtn} onPress={goHome}>
-                <Text style={styles.bannerBtnText}>Browse ›</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+            <Text style={ui.label}>×</Text>
+          </TouchableOpacity>
         )}
-
-        {/* Community Repositories Section */}
-        <View style={styles.addSection}>
-          <Text style={styles.sectionTitle}>Add Provider Repository</Text>
-          <Text style={styles.sectionDescription}>
-            GitHub repo URL, owner/repo, or direct manifest.json URL
-          </Text>
-
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.input}
-              value={repoInput}
-              onChangeText={setRepoInput}
-              placeholder="github.com/user/mamle-providers"
-              placeholderTextColor="#616161"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!loading}
-            />
-            <TouchableOpacity
-              style={[
-                styles.addBtn,
-                (loading || !repoInput.trim()) && styles.addBtnDisabled,
-              ]}
-              onPress={() => handleAddRepo()}
-              disabled={loading || !repoInput.trim()}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.addBtnText}>Add</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Bundled Extension(s) */}
-        {localBundles.length > 0 && (
-          <View style={styles.localSection}>
-            <View style={styles.localHeadingRow}>
-              <Text style={styles.localHeading}>BUNDLED EXTENSIONS</Text>
-              {localBundles.length > 1 && (
-                <TouchableOpacity
-                  style={styles.installAllBtn}
-                  onPress={handleInstallAllLocal}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.installAllBtnText}>
-                      {allLocalInstalled
-                        ? `Reinstall All (${localBundles.length})`
-                        : `Install All Working (${localBundles.length})`}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <View style={styles.localList}>
-              {localBundles.map((bundle) => {
-                const providerId = `${LOCAL_REPO_ID}/${bundle.manifest.value}`;
-                const displayName =
-                  bundle.manifest.display_name || bundle.manifest.name;
-                const installed = providers.find((p) => p.id === providerId);
-                const loaded = sandboxRuntime.getProvider(providerId);
-                const isBusy = loadingProviders.has(providerId);
-                const isActive = Boolean(installed?.enabled && loaded);
-
-                return (
-                  <View key={bundle.manifest.value} style={styles.localCard}>
-                    {bundle.manifest.icon ? (
-                      <Image
-                        source={{ uri: bundle.manifest.icon }}
-                        style={styles.providerIcon}
-                      />
-                    ) : (
-                      <View style={styles.providerIconPlaceholder}>
-                        <Text style={styles.providerIconText}>
-                          {displayName.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
-
-                    <View style={styles.providerInfo}>
-                      <View style={styles.nameBadgeRow}>
-                        <Text style={styles.providerName}>{displayName}</Text>
-                        <View style={styles.formatPill}>
-                          <Text style={styles.formatPillText}>
-                            {bundle.manifest.moduleFormat === 'vega'
-                              ? 'VEGA'
-                              : 'MAMLE'}
-                          </Text>
+        {!repositories ? (
+          <>
+            {providers.length > 0 && (
+              <>
+                <Text style={ui.section}>INSTALLED</Text>
+                {providers.map(p => {
+                  const repo = repos.find(r => r.id === p.repoId);
+                  const runtime = sandboxRuntime.getProvider(p.id);
+                  const test = testResults[p.id];
+                  const busy = loading || loadingProviders.has(p.id) || test?.status === 'testing';
+                  const state = !p.enabled ? 'Off' : runtime ? 'Ready' : 'Unavailable';
+                  return (
+                    <View key={p.id} style={ui.panel}>
+                      <View style={ui.line}>
+                        <Monogram name={p.name} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={ui.title}>{p.name}</Text>
+                          <Text style={ui.meta}>v{p.version}  ·  {p.repoId === LOCAL_REPO_ID ? 'Built in' : repo?.name || p.repoId}</Text>
                         </View>
+                        <Switch accessibilityLabel={'Enable ' + p.name} value={p.enabled}
+                          disabled={busy} trackColor={{ true: ink.action, false: ink.hairline }}
+                          thumbColor={p.enabled ? ink.primary : ink.muted}
+                          onValueChange={async value => {
+                            setStatusBanner(null);
+                            if (value && !runtime && repo) {
+                              await handleReloadSingleProvider(repo, p);
+                              if (!sandboxRuntime.getProvider(p.id)) return;
+                            }
+                            toggleProvider(p.id);
+                          }} />
                       </View>
-                      <Text style={styles.providerVersion} numberOfLines={2}>
-                        {bundle.manifest.description ||
-                          `v${bundle.manifest.version}`}
+                      <Text style={[ui.meta, p.enabled && { color: runtime ? ink.mint : ink.danger }]}>
+                        {state}{p.enabled && runtime ? '  ·  ' + runtime.catalog.length + ' categories' : ''}
+                        {p.language ? '  ·  ' + p.language.toUpperCase() : ''}
                       </Text>
+                      {!runtime && p.enabled && <Text style={styles.error}>
+                        {sandboxRuntime.getProviderError(p.id) || 'Reload this extension to try again.'}
+                      </Text>}
+                      <View style={styles.controls}>
+                        {repo && <TouchableOpacity style={styles.control} accessibilityRole="button"
+                          disabled={busy} onPress={() => handleTestProvider(repo, p)}>
+                          {test?.status === 'testing' ? <ActivityIndicator color={ink.primary} /> : <Text style={ui.link}>Test</Text>}
+                        </TouchableOpacity>}
+                        {repo && <TouchableOpacity style={styles.control} accessibilityRole="button"
+                          disabled={busy} onPress={() => handleReloadSingleProvider(repo, p)}>
+                          <Text style={ui.link}>{loadingProviders.has(p.id) ? 'Loading…' : 'Reload'}</Text>
+                        </TouchableOpacity>}
+                        <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.control}
+                          onPress={() => Alert.alert('Uninstall ' + p.name + '?', 'Your saved titles will stay in Library.', [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Uninstall', style: 'destructive', onPress: () => handleUninstallProvider(p) },
+                          ])}>
+                          <Text style={styles.error}>Uninstall</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {test && <Text accessibilityLiveRegion="polite" style={[ui.meta, {
+                        color: test.status === 'error' ? ink.danger : test.status === 'ok' ? ink.mint : ink.muted,
+                      }]}>{test.message}</Text>}
                     </View>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.installLocalBtn,
-                        isActive && styles.activeLocalBtn,
-                      ]}
-                      onPress={() => handleInstallSingleLocal(bundle)}
-                      disabled={loading || isBusy}
-                    >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <Text
-                          style={[
-                            styles.installLocalBtnText,
-                            isActive && styles.activeLocalBtnText,
-                          ]}
-                        >
-                          {isActive
-                            ? 'Active'
-                            : installed
-                              ? 'Reload'
-                              : 'Install'}
-                        </Text>
-                      )}
+                  );
+                })}
+                {activeProviders.length > 0 && <TouchableOpacity onPress={goHome} style={ui.button} accessibilityRole="button">
+                  <Text style={ui.buttonText}>Browse titles</Text>
+                </TouchableOpacity>}
+              </>
+            )}
+            {remaining.length > 0 && <>
+              <Text style={ui.section}>INCLUDED WITH MAMLE</Text>
+              {remaining.map(bundle => {
+                const m = bundle.manifest;
+                const busy = loadingProviders.has(LOCAL_REPO_ID + '/' + m.value);
+                return (
+                  <View key={m.value} style={ui.panel}>
+                    <View style={ui.line}>
+                      <Monogram name={m.name} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={ui.title}>{m.display_name || m.name}</Text>
+                        <Text style={ui.meta}>v{m.version}  ·  {m.language?.toUpperCase() || m.type}</Text>
+                      </View>
+                    </View>
+                    {!!m.description && <Text style={ui.meta}>{m.description}</Text>}
+                    <TouchableOpacity style={ui.button} accessibilityRole="button" disabled={busy || loading}
+                      onPress={() => handleInstallSingleLocal(bundle)}>
+                      {busy ? <ActivityIndicator color={ink.onPrimary} /> :
+                        <><ExtensionIcon color={ink.onPrimary} /><Text style={ui.buttonText}>Install and enable</Text></>}
                     </TouchableOpacity>
                   </View>
                 );
               })}
-            </View>
-          </View>
-        )}
-
-        {/* Installed & Remote Repos */}
-        {repos.length === 0 ? (
-          <EmptyState
-            inline
-            title="No Extensions Installed"
-            subtitle="Tap Install on Filmy4wap above or add a GitHub provider repository URL."
-          />
-        ) : (
-          repos.map((repo) => {
-            const installedProviders = providers.filter(
-              (p) => p.repoId === repo.id,
-            );
-            const installedValues = new Set(
-              installedProviders.map((p) => p.value),
-            );
-            const query = (repoSearch[repo.id] || '').trim().toLowerCase();
-            const isRemoteCatalog =
-              repo.sourceType !== 'local' && repo.url !== 'local://bundled';
-
-            const filteredCatalog = isRemoteCatalog
-              ? repo.providers.filter((m) => {
-                  if (m.disabled) return false;
-                  if (!query) return true;
-                  const label = (
-                    m.display_name ||
-                    m.name ||
-                    ''
-                  ).toLowerCase();
-                  return (
-                    label.includes(query) ||
-                    m.value.toLowerCase().includes(query) ||
-                    (m.type || '').toLowerCase().includes(query)
-                  );
-                })
-              : [];
-
-            return (
-              <View key={repo.id} style={styles.repoCard}>
-                <View style={styles.repoHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.repoName}>{repo.name}</Text>
-                    <Text style={styles.repoId} numberOfLines={1}>
-                      {repo.id} • {installedProviders.length} installed
-                      {isRemoteCatalog
-                        ? ` / ${repo.providers.filter((m) => !m.disabled).length} available`
-                        : ''}
-                    </Text>
-                  </View>
-                  <View style={styles.repoActions}>
-                    <TouchableOpacity
-                      onPress={() => handleRefreshRepo(repo)}
-                      style={styles.repoActionBtn}
-                      disabled={loading}
-                    >
-                      <Text style={styles.refreshBtn}>↻</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleRemoveRepo(repo.id, repo.name)}
-                      style={styles.repoActionBtn}
-                      disabled={loading}
-                    >
-                      <Text style={styles.removeBtn}>✕</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Installed Providers with Test / Switch / Uninstall */}
-                {installedProviders.map((provider) => {
-                  const loaded = sandboxRuntime.getProvider(provider.id);
-                  const runtimeError = sandboxRuntime.getProviderError(
-                    provider.id,
-                  );
-                  const isBusy = loadingProviders.has(provider.id);
-                  const testResult = testResults[provider.id];
-
-                  return (
-                    <View key={provider.id} style={styles.providerItem}>
-                      <View style={styles.providerRowMain}>
-                        {provider.icon ? (
-                          <Image
-                            source={{ uri: provider.icon }}
-                            style={styles.providerIcon}
-                          />
-                        ) : (
-                          <View style={styles.providerIconPlaceholder}>
-                            <Text style={styles.providerIconText}>
-                              {provider.name.charAt(0).toUpperCase()}
-                            </Text>
-                          </View>
-                        )}
-
-                        <View style={styles.providerInfo}>
-                          <Text style={styles.providerName}>
-                            {provider.name}
-                          </Text>
-                          <Text style={styles.providerVersion}>
-                            v{provider.version}
-                            {provider.language
-                              ? ` • ${provider.language.toUpperCase()}`
-                              : ''}
-                            {isBusy
-                              ? ' • Loading...'
-                              : loaded
-                                ? ` • Ready (${loaded.catalog.length} lists)`
-                                : ' • Not loaded'}
-                          </Text>
-                        </View>
-
-                        <View style={styles.providerControls}>
-                          <TouchableOpacity
-                            style={styles.testBtn}
-                            onPress={() => handleTestProvider(repo, provider)}
-                            disabled={testResult?.status === 'testing' || isBusy}
-                          >
-                            {testResult?.status === 'testing' ? (
-                              <ActivityIndicator
-                                size="small"
-                                color="#B388FF"
-                              />
-                            ) : (
-                              <Text style={styles.testBtnText}>Test</Text>
-                            )}
-                          </TouchableOpacity>
-
-                          <Switch
-                            value={provider.enabled}
-                            onValueChange={async () => {
-                              if (!provider.enabled && !loaded) {
-                                await handleReloadSingleProvider(repo, provider);
-                              }
-                              toggleProvider(provider.id);
-                            }}
-                            trackColor={{ false: '#333', true: '#7C4DFF' }}
-                            thumbColor="#FFFFFF"
-                          />
-
-                          <TouchableOpacity
-                            style={styles.uninstallBtn}
-                            onPress={() => handleUninstallProvider(provider)}
-                          >
-                            <Text style={styles.uninstallBtnText}>✕</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-
-                      {runtimeError && (
-                        <TouchableOpacity
-                          onPress={() =>
-                            handleReloadSingleProvider(repo, provider)
-                          }
-                        >
-                          <Text
-                            style={styles.providerErrorText}
-                            numberOfLines={2}
-                          >
-                            {runtimeError} (Tap to retry)
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-
-                      {testResult && (
-                        <Text
-                          style={
-                            testResult.status !== 'error'
-                              ? styles.testOkText
-                              : styles.providerErrorText
-                          }
-                          numberOfLines={4}
-                        >
-                          {testResult.message}
-                        </Text>
-                      )}
-                    </View>
-                  );
-                })}
-
-                {/* Searchable Remote Repo Catalog */}
-                {isRemoteCatalog && repo.providers.length > 0 && (
-                  <View style={styles.catalogBlock}>
-                    <Text style={styles.catalogHeader}>
-                      AVAILABLE IN {repo.name.toUpperCase()} ({filteredCatalog.length})
-                    </Text>
-                    <View style={styles.catalogSearchWrap}>
-                      <TextInput
-                        style={styles.catalogSearchInput}
-                        value={repoSearch[repo.id] || ''}
-                        onChangeText={(text) =>
-                          setRepoSearch((prev) => ({
-                            ...prev,
-                            [repo.id]: text,
-                          }))
-                        }
-                        placeholder="Search extensions in repository..."
-                        placeholderTextColor="#616161"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      {Boolean(repoSearch[repo.id]) && (
-                        <TouchableOpacity
-                          onPress={() =>
-                            setRepoSearch((prev) => ({
-                              ...prev,
-                              [repo.id]: '',
-                            }))
-                          }
-                          style={styles.catalogClearBtn}
-                        >
-                          <Text style={styles.catalogClearText}>✕</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    {filteredCatalog.length === 0 ? (
-                      <Text style={styles.noMatchText}>
-                        No matching providers in this repository.
-                      </Text>
-                    ) : (
-                      filteredCatalog.map((m) => {
-                        const providerId = `${repo.id}/${m.value}`;
-                        const isInstalled = installedValues.has(m.value);
-                        const isBusy = loadingProviders.has(providerId);
-                        const displayName = m.display_name || m.name;
-
-                        return (
-                          <View
-                            key={`${repo.id}-cat-${m.value}`}
-                            style={styles.catalogRow}
-                          >
-                            {m.icon ? (
-                              <Image
-                                source={{ uri: m.icon }}
-                                style={styles.catalogIcon}
-                              />
-                            ) : (
-                              <View style={styles.catalogIconPlaceholder}>
-                                <Text style={styles.catalogIconText}>
-                                  {displayName.charAt(0).toUpperCase()}
-                                </Text>
-                              </View>
-                            )}
-
-                            <View style={styles.providerInfo}>
-                              <Text style={styles.providerName} numberOfLines={1}>
-                                {displayName}
-                              </Text>
-                              <Text style={styles.providerVersion} numberOfLines={1}>
-                                {m.value} • v{m.version} • {m.type || 'global'}
-                              </Text>
-                            </View>
-
-                            <TouchableOpacity
-                              style={[
-                                styles.installLocalBtn,
-                                isInstalled && styles.installedCatalogBtn,
-                              ]}
-                              onPress={() => handleInstallRepoProvider(repo, m)}
-                              disabled={isBusy}
-                            >
-                              {isBusy ? (
-                                <ActivityIndicator
-                                  size="small"
-                                  color="#FFFFFF"
-                                />
-                              ) : (
-                                <Text
-                                  style={[
-                                    styles.installLocalBtnText,
-                                    isInstalled && styles.installedCatalogText,
-                                  ]}
-                                >
-                                  {isInstalled ? 'Installed' : 'Install'}
-                                </Text>
-                              )}
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })
-                    )}
-                  </View>
-                )}
+              {localBundles.length > 1 && !allLocalInstalled && <Chip label="Install all" onPress={handleInstallAllLocal} />}
+            </>}
+            <TouchableOpacity style={[ui.line, styles.notice]} accessibilityRole="button" onPress={() => setRepositories(true)}>
+              <View style={{ flex: 1 }}>
+                <Text style={ui.label}>Add a repository</Text>
+                <Text style={ui.meta}>Find more extensions on GitHub or use a manifest URL.</Text>
               </View>
-            );
-          })
+              <Text style={ui.link}>＋</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <View style={ui.panel}>
+              <Text style={ui.title}>Add a repository</Text>
+              <Text style={ui.meta}>Enter owner/repo, a GitHub URL or a manifest.json URL. Only install extensions you trust.</Text>
+              <TextInput style={styles.input} value={repoInput} onChangeText={setRepoInput}
+                placeholder="owner/repository" placeholderTextColor={ink.muted}
+                accessibilityLabel="Repository URL" autoCapitalize="none" autoCorrect={false}
+                editable={!loading} onSubmitEditing={() => handleAddRepo()} />
+              <TouchableOpacity accessibilityRole="button" onPress={() => handleAddRepo()}
+                disabled={loading || !repoInput.trim()} style={[ui.button, !repoInput.trim() && { opacity: 0.55 }]}>
+                {loading ? <ActivityIndicator color={ink.onPrimary} /> : <Text style={ui.buttonText}>Add repository</Text>}
+              </TouchableOpacity>
+            </View>
+            {remote.map(repo => {
+              const query = repoSearch[repo.id]?.trim().toLowerCase();
+              const matches = repo.providers.filter(m => !m.disabled &&
+                (!query || [m.display_name, m.name, m.value, m.type].join(' ').toLowerCase().includes(query)));
+              return (
+                <View key={repo.id} style={ui.panel}>
+                  <View style={ui.line}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={ui.title}>{repo.name}</Text>
+                      <Text style={ui.meta}>{matches.length} available</Text>
+                    </View>
+                    <TouchableOpacity style={ui.circle} disabled={loading} accessibilityLabel={'Refresh ' + repo.name}
+                      accessibilityRole="button" onPress={() => handleRefreshRepo(repo)}><RefreshIcon /></TouchableOpacity>
+                    <TouchableOpacity style={ui.circle} disabled={loading} accessibilityLabel={'Remove ' + repo.name}
+                      accessibilityRole="button" onPress={() => handleRemoveRepo(repo.id, repo.name)}>
+                      <Text style={[ui.title, { color: ink.danger }]}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TextInput style={styles.input} value={repoSearch[repo.id] || ''}
+                    placeholder="Find an extension" placeholderTextColor={ink.muted} autoCorrect={false}
+                    onChangeText={q => setRepoSearch(prev => ({ ...prev, [repo.id]: q }))} />
+                  {!matches.length && <Text style={ui.meta}>No matching extensions.</Text>}
+                  {matches.map(m => {
+                    const id = repo.id + '/' + m.value;
+                    const installed = providers.some(p => p.id === id);
+                    const busy = loadingProviders.has(id);
+                    return (
+                      <View key={id} style={ui.line}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={ui.label}>{m.display_name || m.name}</Text>
+                          <Text style={ui.meta}>v{m.version}  ·  {m.type || 'Global'}</Text>
+                        </View>
+                        <TouchableOpacity style={styles.control} disabled={busy || installed || loading}
+                          accessibilityRole="button" onPress={() => handleInstallRepoProvider(repo, m)}>
+                          <Text style={installed ? ui.meta : ui.link}>{installed ? 'Installed' : busy ? 'Installing…' : 'Install'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })}
+          </>
         )}
-
-        {/* Bottom Home CTA whenever active extensions exist */}
-        {activeProviders.length > 0 && (
-          <TouchableOpacity style={styles.exploreCta} onPress={goHome}>
-            <Text style={styles.exploreCtaText}>
-              Explore Content on Home →
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        <View style={{ height: Math.max(insets.bottom + 24, 40) }} />
       </ScrollView>
     </View>
   );
 }
 
+function Monogram({ name }: { name: string }) {
+  return <View style={[ui.circle, { borderRadius: 15, backgroundColor: ink.tint }]}>
+    <Text style={[ui.title, { color: ink.primary }]}>{name.charAt(0).toUpperCase()}</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E1E1E',
-  },
-  backPill: {
-    backgroundColor: '#1E1E1E',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#2E2E2E',
-  },
-  backBtn: {
-    color: '#B388FF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  headerTitle: {
-    color: '#E0E0E0',
-    fontSize: 19,
-    fontWeight: '800',
-  },
-  headerBadge: {
-    backgroundColor: 'rgba(124, 77, 255, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 77, 255, 0.35)',
-  },
-  headerBadgeText: {
-    color: '#B388FF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  banner: {
-    marginHorizontal: 16,
-    marginTop: 14,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    borderWidth: 1,
-  },
-  bannerSuccess: {
-    backgroundColor: 'rgba(105, 240, 174, 0.12)',
-    borderColor: 'rgba(105, 240, 174, 0.35)',
-  },
-  bannerError: {
-    backgroundColor: 'rgba(255, 82, 82, 0.12)',
-    borderColor: 'rgba(255, 82, 82, 0.35)',
-  },
-  bannerText: {
-    flex: 1,
-    color: '#E0E0E0',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  bannerBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  bannerBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  addSection: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E1E1E',
-  },
-  sectionTitle: {
-    color: '#E0E0E0',
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  sectionDescription: {
-    color: '#757575',
-    fontSize: 13,
-    marginBottom: 12,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: '#1E1E1E',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    color: '#E0E0E0',
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  addBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addBtnDisabled: {
-    opacity: 0.45,
-  },
-  addBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  localSection: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  localHeadingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  localHeading: {
-    color: '#7C4DFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-  },
-  installAllBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    minWidth: 120,
-    alignItems: 'center',
-  },
-  installAllBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  localList: {
-    gap: 8,
-  },
-  localCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#181818',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  nameBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  formatPill: {
-    backgroundColor: 'rgba(124, 77, 255, 0.2)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  formatPillText: {
-    color: '#B388FF',
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  installLocalBtn: {
-    backgroundColor: '#7C4DFF',
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 8,
-    minWidth: 72,
-    alignItems: 'center',
-  },
-  activeLocalBtn: {
-    backgroundColor: 'rgba(105, 240, 174, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(105, 240, 174, 0.45)',
-  },
-  installedCatalogBtn: {
-    backgroundColor: '#252525',
-    borderWidth: 1,
-    borderColor: '#3A3A3A',
-  },
-  installLocalBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  activeLocalBtnText: {
-    color: '#69F0AE',
-  },
-  installedCatalogText: {
-    color: '#B388FF',
-  },
-  repoCard: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    backgroundColor: '#181818',
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
-  repoHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2A2A2A',
-  },
-  repoName: {
-    color: '#E0E0E0',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  repoId: {
-    color: '#757575',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  repoActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  repoActionBtn: {
-    padding: 6,
-  },
-  refreshBtn: {
-    color: '#B388FF',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  removeBtn: {
-    color: '#FF5252',
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  providerItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E1E1E',
-  },
-  providerRowMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  providerControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  testBtn: {
-    backgroundColor: '#23232A',
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: '#343444',
-    minWidth: 46,
-    alignItems: 'center',
-  },
-  testBtnText: {
-    color: '#B388FF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  uninstallBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-  },
-  uninstallBtnText: {
-    color: '#9E9E9E',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  providerIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: '#252525',
-  },
-  providerIconPlaceholder: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    backgroundColor: '#7C4DFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  providerIconText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  providerInfo: {
-    flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
-  },
-  providerName: {
-    color: '#E0E0E0',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  providerVersion: {
-    color: '#888888',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  providerErrorText: {
-    color: '#FF5252',
-    fontSize: 11,
-    marginTop: 6,
-    marginLeft: 50,
-  },
-  testOkText: {
-    color: '#69F0AE',
-    fontSize: 11,
-    marginTop: 6,
-    marginLeft: 50,
-  },
-  catalogBlock: {
-    padding: 12,
-    backgroundColor: '#141416',
-  },
-  catalogHeader: {
-    color: '#888888',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  catalogSearchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1E1E1E',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-    paddingHorizontal: 10,
-    marginBottom: 10,
-  },
-  catalogSearchInput: {
-    flex: 1,
-    color: '#E0E0E0',
-    fontSize: 13,
-    paddingVertical: 8,
-  },
-  catalogClearBtn: {
-    padding: 4,
-  },
-  catalogClearText: {
-    color: '#888888',
-    fontSize: 13,
-  },
-  noMatchText: {
-    color: '#757575',
-    fontSize: 12,
-    textAlign: 'center',
-    paddingVertical: 14,
-  },
-  catalogRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 9,
-    borderTopWidth: 1,
-    borderTopColor: '#1F1F24',
-  },
-  catalogIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 7,
-    backgroundColor: '#252525',
-  },
-  catalogIconPlaceholder: {
-    width: 32,
-    height: 32,
-    borderRadius: 7,
-    backgroundColor: '#2E2547',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catalogIconText: {
-    color: '#B388FF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  exploreCta: {
-    marginHorizontal: 16,
-    marginTop: 20,
-    backgroundColor: '#7C4DFF',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exploreCtaText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-  },
+  notice: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: ink.hairline },
+  controls: { ...ui.line, flexWrap: 'wrap', gap: 8 },
+  control: { ...ui.chip, minHeight: 44, backgroundColor: ink.lifted, paddingHorizontal: 14 },
+  error: { ...ui.label, color: ink.danger },
+  input: { borderWidth: 1, borderColor: ink.hairline, borderRadius: 12, minHeight: 48, paddingHorizontal: 12, color: ink.text, fontSize: 15 },
 });

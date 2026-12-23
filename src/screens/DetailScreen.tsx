@@ -3,7 +3,6 @@ import {
   View,
   Text,
   ScrollView,
-  Image,
   TouchableOpacity,
   StatusBar,
   StyleSheet,
@@ -18,7 +17,8 @@ import type {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LoadingSpinner, PlayIcon, DownloadIcon } from '../components/common';
+import { Artwork, ink, Shade, ui, useLayout } from '../components/common/Design';
+import { LoadingSpinner, PlayIcon, DownloadIcon, BackIcon, BookmarkIcon } from '../components/common';
 import { useWatchlistStore } from '../store/useWatchlistStore';
 import { useDownloadStore } from '../store/useDownloadStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -59,9 +59,12 @@ export default function DetailScreen() {
   const { addToWatchlist, removeFromWatchlist, isInWatchlist } =
     useWatchlistStore();
   const startDownload = useDownloadStore((s) => s.startDownload);
-  const { autoPlay, defaultQuality, externalPlayer, theme } =
+  const { autoPlay, defaultQuality, externalPlayer } =
     useSettingsStore();
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
+  const { bg, content, width, edge, wide, scale } = useLayout();
+  const gutter = Math.max(edge, (width - 880) / 2);
+  const narrow = content / scale < 350;
+  const [expanded, setExpanded] = useState(false);
   const inWatchlist = isInWatchlist(post.link);
 
   const loadMeta = useCallback(async () => {
@@ -262,7 +265,7 @@ export default function DetailScreen() {
   const primaryDirectLink = directLinks[0] ?? linkList[0]?.directLinks?.[0];
   const primaryPlayLink = primaryDirectLink?.link || post.link;
   const primaryPlayType = primaryDirectLink?.type || info.type;
-  const heroBackTop = Math.max(insets.top + 8, 42);
+  const heroBackTop = insets.top + 8;
 
   return (
     <View style={[styles.container, { backgroundColor: bg }]}>
@@ -276,49 +279,34 @@ export default function DetailScreen() {
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}
       >
-        {/* Backdrop / Poster Hero */}
-        <View style={styles.heroContainer}>
-          <Image
-            source={{ uri: info.backdrop || info.image || post.image }}
-            style={styles.heroImage}
-            resizeMode="cover"
-            blurRadius={4}
-          />
-          <View style={styles.heroOverlay} />
-
-          <TouchableOpacity
-            style={[styles.backButton, { top: heroBackTop }]}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={styles.backButtonText}>←</Text>
+        <View style={{ paddingTop: heroBackTop, paddingHorizontal: gutter, minHeight: wide ? 360 : 286 }}>
+          <View style={StyleSheet.absoluteFill}>
+            <Artwork uri={info.backdrop || info.image || post.image} title={info.title} blur={8} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#08091655' }]} />
+            <Shade color={bg} />
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
+            style={[ui.circle, { backgroundColor: '#090A14BB' }]} onPress={() => navigation.goBack()}>
+            <BackIcon size={26} />
           </TouchableOpacity>
-
-          <View style={styles.heroContent}>
-            <Image
-              source={{ uri: info.image || post.image }}
-              style={styles.poster}
-              resizeMode="cover"
-            />
-            <View style={styles.heroInfo}>
-              <Text style={styles.title} numberOfLines={3}>
-                {info.title}
-              </Text>
-              <View style={styles.metaRow}>
-                {info.year && <Text style={styles.metaText}>{info.year}</Text>}
-                {info.language && (
-                  <Text style={styles.metaText}>{info.language}</Text>
-                )}
-                {info.rating && (
-                  <Text style={styles.metaText}>⭐ {info.rating}</Text>
-                )}
+          <View style={{ flex: 1, minHeight: 24 }} />
+          <View style={[ui.line, { gap: wide ? 24 : 14, alignItems: 'flex-end', paddingBottom: 8 }]}>
+            <View style={{ width: Math.min(wide ? 178 : 124, content * (narrow ? 0.25 : 0.32)),
+              aspectRatio: 0.68, overflow: 'hidden', borderRadius: 16, backgroundColor: ink.panel }}>
+              <Artwork uri={info.image || post.image} title={info.title} />
+            </View>
+            <View style={{ flex: 1, gap: 7 }}>
+              <Text style={ui.section}>{info.type === 'series' ? 'SERIES' : 'MOVIE'}</Text>
+              <Text accessibilityRole="header" style={[ui.title, { fontSize: wide ? 32 : narrow ? 19 : 23 }]}>{info.title}</Text>
+              <View style={[ui.line, { flexWrap: 'wrap', gap: 6 }]}>
+                {[info.year, info.language, info.quality, info.duration, info.rating && '★ ' + info.rating].map((value, i) =>
+                  value ? <Text key={i} style={ui.meta}>{value}</Text> : null)}
               </View>
-              {info.quality && (
-                <Text style={styles.qualityLabel}>{info.quality}</Text>
-              )}
             </View>
           </View>
         </View>
 
+        <View style={{ paddingHorizontal: Math.max(0, gutter - 16) }}>
         {/* Partial Meta Retry Banner */}
         {metaError && (
           <View style={styles.metaErrorBanner}>
@@ -332,14 +320,14 @@ export default function DetailScreen() {
         )}
 
         {/* Action Buttons */}
-        <View style={styles.actionRow}>
+        <View style={[styles.actionRow, { flexWrap: 'wrap' }]}>
           {!hasEpisodeSubpages && (
             <TouchableOpacity
-              style={styles.playButton}
+              style={[styles.playButton, narrow && { flex: 0, width: '100%' }]}
               onPress={() => handleFetchStreams(primaryPlayLink, primaryPlayType)}
               disabled={loadingStream}
             >
-              <PlayIcon color="#FFFFFF" size={16} />
+              <PlayIcon color={ink.onPrimary} size={19} />
               <Text style={styles.playButtonText}>
                 {loadingStream ? 'Extracting...' : 'Watch'}
               </Text>
@@ -365,9 +353,11 @@ export default function DetailScreen() {
               inWatchlist && styles.actionButtonActive,
             ]}
             onPress={toggleWatchlist}
+            accessibilityRole="button" accessibilityState={{ selected: inWatchlist }}
           >
+            <BookmarkIcon color={inWatchlist ? ink.mint : ink.text} size={17} />
             <Text style={styles.actionButtonText}>
-              {inWatchlist ? '✓ Saved' : '+ Watchlist'}
+              {inWatchlist ? 'Saved' : 'Save'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -387,7 +377,10 @@ export default function DetailScreen() {
         {info.synopsis ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Synopsis</Text>
-            <Text style={styles.synopsis}>{info.synopsis}</Text>
+            <Text numberOfLines={expanded || info.synopsis.length <= 115 ? undefined : 4} style={styles.synopsis}>{info.synopsis}</Text>
+            {info.synopsis.length > 115 && <TouchableOpacity onPress={() => setExpanded(v => !v)} style={{ paddingVertical: 10 }}>
+              <Text style={ui.link}>{expanded ? 'Show less' : 'Read more'}</Text>
+            </TouchableOpacity>}
           </View>
         ) : null}
 
@@ -471,7 +464,7 @@ export default function DetailScreen() {
                     </Text>
                   )}
                 </View>
-                <PlayIcon color="#7C4DFF" size={16} />
+                <PlayIcon color={ink.primary} size={16} />
               </TouchableOpacity>
             ))}
           </View>
@@ -508,12 +501,13 @@ export default function DetailScreen() {
                     <Text style={styles.episodeMeta}>Season {ep.season}</Text>
                   )}
                 </View>
-                <PlayIcon color="#7C4DFF" size={16} />
+                <PlayIcon color={ink.primary} size={16} />
               </TouchableOpacity>
             ))}
           </View>
         )}
 
+        </View>
         <View style={{ height: Math.max(insets.bottom + 24, 40) }} />
       </ScrollView>
 
@@ -544,14 +538,14 @@ export default function DetailScreen() {
             onStartShouldSetResponder={() => true}
           >
             <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>Select Source</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Playback sources</Text>
                 <Text style={styles.modalSubtitle}>
-                  {extractedStreams.length} stream(s) ready to play
+                  {extractedStreams.length} available
                 </Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                accessibilityLabel="Close sources" style={styles.modalCloseBtn}
                 onPress={() => setShowSourceModal(false)}
               >
                 <Text style={styles.modalCloseText}>✕</Text>
@@ -594,7 +588,7 @@ export default function DetailScreen() {
 
                   {item.isDownloadable !== false && (
                     <TouchableOpacity
-                      style={styles.sourceDownloadBtn}
+                      accessibilityLabel={'Download ' + item.server} style={styles.sourceDownloadBtn}
                       onPress={() => handleDownloadStream(item)}
                     >
                       <DownloadIcon color="#B388FF" size={18} />
@@ -617,78 +611,10 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
   },
-  heroContainer: {
-    height: 315,
-    position: 'relative',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
-  },
-  heroOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 15, 15, 0.65)',
-  },
-  backButton: {
-    position: 'absolute',
-    left: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontSize: 20,
-  },
-  heroContent: {
-    position: 'absolute',
-    bottom: 16,
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-  },
-  poster: {
-    width: 102,
-    height: 152,
-    borderRadius: 10,
-    backgroundColor: '#1E1E1E',
-  },
-  heroInfo: {
-    flex: 1,
-    marginLeft: 14,
-    marginBottom: 4,
-  },
-  title: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 4,
-  },
-  metaText: {
-    color: '#B0BEC5',
-    fontSize: 13,
-  },
-  qualityLabel: {
-    color: '#B388FF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
   metaErrorBanner: {
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: '#181818',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -705,7 +631,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   metaRetryBtn: {
-    backgroundColor: '#7C4DFF',
+    backgroundColor: ink.action,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -717,43 +643,21 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
     paddingHorizontal: 16,
     paddingVertical: 14,
     gap: 10,
   },
-  playButton: {
-    flex: 1.2,
-    flexDirection: 'row',
-    gap: 8,
-    backgroundColor: '#7C4DFF',
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  actionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: '#1E1E1E',
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-  },
+  playButton: { ...ui.button, flex: 1.2, paddingHorizontal: 8 },
+  playButtonText: ui.buttonText,
+  actionButton: { ...ui.button, flex: 1, minWidth: 114, backgroundColor: ink.panel, paddingHorizontal: 7 },
   actionButtonActive: {
-    borderColor: '#7C4DFF',
+    borderColor: ink.primary,
     backgroundColor: 'rgba(124, 77, 255, 0.14)',
   },
   actionButtonText: {
-    color: '#E0E0E0',
+    flexShrink: 1,
+    color: ink.text,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -765,15 +669,15 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   genrePill: {
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2A2A2A',
+    borderColor: ink.hairline,
   },
   genrePillText: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -782,13 +686,13 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   sectionTitle: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 8,
   },
   synopsis: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 14,
     lineHeight: 22,
   },
@@ -799,16 +703,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     borderWidth: 1,
-    borderColor: '#2A2A2A',
+    borderColor: ink.hairline,
   },
   seasonTabActive: {
-    backgroundColor: '#7C4DFF',
-    borderColor: '#7C4DFF',
+    backgroundColor: ink.action,
+    borderColor: ink.primary,
   },
   seasonTabText: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -818,7 +722,7 @@ const styles = StyleSheet.create({
   episodeItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E1E1E',
+    backgroundColor: ink.panel,
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
@@ -827,13 +731,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#252525',
+    backgroundColor: ink.lifted,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   episodeNumberText: {
-    color: '#7C4DFF',
+    color: ink.primary,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -842,13 +746,13 @@ const styles = StyleSheet.create({
     height: 34,
     paddingHorizontal: 8,
     borderRadius: 10,
-    backgroundColor: '#252525',
+    backgroundColor: ink.lifted,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   directLinkBadgeText: {
-    color: '#B388FF',
+    color: ink.primary,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -856,12 +760,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   episodeTitle: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 14,
     fontWeight: '500',
   },
   episodeMeta: {
-    color: '#616161',
+    color: ink.muted,
     fontSize: 12,
     marginTop: 2,
   },
@@ -877,13 +781,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#181818',
+    width: '100%', maxWidth: 620, alignSelf: 'center',
+    backgroundColor: ink.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
-    maxHeight: '65%',
+    maxHeight: '80%',
     borderTopWidth: 1,
-    borderTopColor: '#2A2A2A',
+    borderTopColor: ink.hairline,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -892,25 +797,25 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 18,
     fontWeight: '800',
   },
   modalSubtitle: {
-    color: '#9E9E9E',
+    color: ink.muted,
     fontSize: 12,
     marginTop: 2,
   },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#252525',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: ink.lifted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalCloseText: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -925,7 +830,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#222222',
+    backgroundColor: ink.lifted,
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -937,7 +842,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   sourceServer: {
-    color: '#E0E0E0',
+    color: ink.text,
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 4,
@@ -954,7 +859,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   sourceQualityText: {
-    color: '#B388FF',
+    color: ink.primary,
     fontSize: 10,
     fontWeight: '700',
   },
@@ -967,7 +872,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#7C4DFF',
+    backgroundColor: ink.action,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -975,7 +880,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 54,
     borderRadius: 10,
-    backgroundColor: '#222222',
+    backgroundColor: ink.lifted,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

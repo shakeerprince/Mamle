@@ -1,292 +1,130 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  StatusBar,
-  Dimensions,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StatusBar, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  SearchBar,
-  MediaCard,
-  LoadingSpinner,
-  EmptyState,
-} from '../components/common';
+import { EmptyState, LoadingSpinner, SearchBar, SearchIcon } from '../components/common';
+import { Chip, ink, Masthead, ui, useLayout } from '../components/common/Design';
+import { SourcePicker } from '../components/common/SourcePicker';
+import { PosterGrid } from '../components/common/PosterGrid';
 import { useProviderStore } from '../store/useProviderStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import sandboxRuntime from '../lib/sandbox/SandboxRuntime';
 import { hydrateInstalledProviders } from '../lib/sandbox/hydrateProviders';
 import type { Post, RootStackParamList } from '../types';
 
-type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const NUM_COLUMNS = 3;
-const CARD_WIDTH = (SCREEN_WIDTH - 32 - 20) / NUM_COLUMNS;
-
 export default function SearchScreen() {
-  const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
-  const providers = useProviderStore((s) => s.providers);
-  const runtimeVersion = useProviderStore((s) => s.runtimeVersion);
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
-
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { edge, bg } = useLayout();
+  const { providers, activeProviderId } = useProviderStore();
+  const sources = useMemo(() => {
+    const enabled = providers.filter(p => p.enabled);
+    const active = enabled.find(p => p.id === activeProviderId);
+    return active ? [active] : enabled;
+  }, [providers, activeProviderId]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Post[]>([]);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchRequestRef = useRef(0);
+  const [filter, setFilter] = useState('All');
+  const request = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const term = query.trim();
+  const canSearch = term.length >= 2 && sources.length > 0;
 
-  const performSearch = useCallback(
-    async (searchQuery: string, requestId: number) => {
-      const trimmed = searchQuery.trim();
-      if (trimmed.length < 2) {
-        if (requestId === searchRequestRef.current) {
-          setResults([]);
-          setSearched(false);
-          setSearchError(null);
-          setLoading(false);
+  const search = useCallback(async () => {
+    if (!canSearch) return;
+    clearTimeout(timer.current);
+    const id = ++request.current;
+    setError('');
+    setLoading(true);
+    try {
+      if (sources.some(p => !sandboxRuntime.getProvider(p.id))) await hydrateInstalledProviders();
+      if (request.current !== id) return;
+      const batches = await Promise.all(sources.map(async p => {
+        try {
+          const runtime = sandboxRuntime.getProvider(p.id);
+          if (!runtime) return null;
+          const posts = await runtime.getSearchPosts(term, 1);
+          return posts.map(post => ({ ...post, provider: p.id }));
+        } catch {
+          return null;
         }
-        return;
-      }
+      }));
+      if (request.current !== id) return;
+      const matches: Post[] = [];
+      batches.forEach(list => { if (list) matches.push(...list); });
+      setResults(matches);
+      if (batches.every(list => !list)) setError('Check your connection or select another source.');
+      else if (batches.includes(null)) setError('Some sources did not respond.');
+    } catch {
+      if (request.current === id) setError('Open Extensions to reload your sources.');
+    } finally {
+      if (request.current === id) setLoading(false);
+    }
+  }, [sources, term, canSearch]);
 
-      const enabledProviders = providers.filter((p) => p.enabled);
-      setLoading(true);
-      setSearched(true);
-      setSearchError(null);
+  useEffect(() => {
+    setResults([]);
+    setError('');
+    setFilter('All');
+    setLoading(canSearch);
+    if (canSearch) timer.current = setTimeout(search, 400);
+    return () => {
+      clearTimeout(timer.current);
+      request.current++;
+    };
+  }, [search, canSearch]);
 
-      if (enabledProviders.length === 0) {
-        setResults([]);
-        setSearchError(
-          'Install or enable an extension in Extensions Manager to search.',
-        );
-        setLoading(false);
-        return;
-      }
-
-      try {
-        // Ensure extensions are hydrated before searching
-        const anyMissing = enabledProviders.some(
-          (p) => !sandboxRuntime.getProvider(p.id),
-        );
-        if (anyMissing) {
-          await hydrateInstalledProviders();
-        }
-
-        if (requestId !== searchRequestRef.current) return;
-
-        let loadedProvidersCount = 0;
-        let successfulSearches = 0;
-        let lastErr = '';
-
-        const providerLists = await Promise.all(
-          enabledProviders.map(async (provider): Promise<Post[]> => {
-            const loaded = sandboxRuntime.getProvider(provider.id);
-            if (!loaded) return [];
-            loadedProvidersCount += 1;
-            try {
-              const posts = await loaded.getSearchPosts(trimmed, 1);
-              successfulSearches += 1;
-              return posts.map((p) => ({ ...p, provider: provider.id }));
-            } catch (err: any) {
-              lastErr = err?.message || 'Search failed';
-              return [];
-            }
-          }),
-        );
-
-        if (requestId !== searchRequestRef.current) return;
-
-        const allResults: Post[] = [];
-        for (const list of providerLists) {
-          allResults.push(...list);
-        }
-
-        setResults(allResults);
-        if (loadedProvidersCount === 0) {
-          setSearchError(
-            'Enabled extension is not loaded. Open Extensions and tap Reinstall.',
-          );
-        } else if (successfulSearches === 0) {
-          setSearchError(
-            lastErr ||
-              'Search failed across active extensions. Check your connection.',
-          );
-        }
-      } finally {
-        if (requestId === searchRequestRef.current) setLoading(false);
-      }
-    },
-    [providers, runtimeVersion],
-  );
-
-  const handleChangeText = useCallback(
-    (text: string) => {
-      setQuery(text);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-
-      const requestId = ++searchRequestRef.current;
-      setResults([]);
-      setSearchError(null);
-
-      if (text.trim().length < 2) {
-        setSearched(false);
-        setLoading(false);
-        return;
-      }
-
-      setSearched(true);
-      setLoading(true);
-      debounceRef.current = setTimeout(() => {
-        debounceRef.current = null;
-        void performSearch(text, requestId);
-      }, 500);
-    },
-    [performSearch],
-  );
-
-  const handleSubmit = useCallback(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = null;
-    void performSearch(query, ++searchRequestRef.current);
-  }, [performSearch, query]);
-
-  useEffect(
-    () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      searchRequestRef.current += 1;
-    },
-    [],
-  );
-
-  const handlePostPress = (post: Post) => {
-    navigation.navigate('Detail', {
-      post,
-      provider: post.provider || '',
-    });
-  };
-
-  const hasEnabled = providers.some((p) => p.enabled);
-
+  const shown = results.filter(p => filter === 'All' || p.type === (filter === 'Movies' ? 'movie' : 'series'));
+  const manage = () => navigation.navigate('Extensions');
   return (
-    <View style={[styles.container, { backgroundColor: bg }]}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
-
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 8, 40) },
-        ]}
-      >
-        <Text style={styles.headerTitle}>Search</Text>
-      </View>
-
-      <SearchBar
-        value={query}
-        onChangeText={handleChangeText}
-        onSubmit={handleSubmit}
-        autoFocus={false}
-      />
-
-      {loading && <LoadingSpinner message="Searching providers..." />}
-
-      {!loading && searchError && (
-        <EmptyState
-          icon="⚠️"
-          title="Search Unavailable"
-          subtitle={searchError}
-          actionLabel={hasEnabled ? 'Retry' : 'Open Extensions'}
-          onAction={
-            hasEnabled
-              ? handleSubmit
-              : () => navigation.navigate('Extensions')
-          }
-          secondaryActionLabel={hasEnabled ? 'Extensions' : undefined}
-          onSecondaryAction={
-            hasEnabled ? () => navigation.navigate('Extensions') : undefined
-          }
-        />
-      )}
-
-      {!loading && !searchError && searched && results.length === 0 && (
-        <EmptyState
-          icon="🔍"
-          title="No Results Found"
-          subtitle="Try another movie or series title"
-        />
-      )}
-
-      {!loading && results.length > 0 && (
-        <FlatList
-          data={results}
-          keyExtractor={(item, index) => `${item.link}-${index}`}
-          numColumns={NUM_COLUMNS}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.gridContent}
-          columnWrapperStyle={styles.columnWrapper}
-          renderItem={({ item }) => (
-            <MediaCard
-              post={item}
-              width={CARD_WIDTH}
-              onPress={handlePostPress}
-            />
-          )}
-        />
-      )}
-
-      {!searched && !loading && (
-        <View style={styles.hintContainer}>
-          <Text style={styles.hintText}>
-            {hasEnabled
-              ? 'Search across all your enabled extensions'
-              : 'Install an extension first to enable search'}
-          </Text>
-        </View>
+      <Masthead title="Search"><SourcePicker /></Masthead>
+      <SearchBar value={query} onChangeText={setQuery} onSubmit={search} />
+      {!sources.length ? (
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+          <EmptyState title="No sources enabled" subtitle="Enable an extension to search its catalog."
+            actionLabel="Manage extensions" onAction={manage} />
+        </ScrollView>
+      ) : !canSearch ? (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: edge, gap: 16 }}>
+          <Text style={ui.meta}>{term ? 'Enter at least two characters.' : 'Browse by category or search by title.'}</Text>
+          {sources.map(p => {
+            const runtime = sandboxRuntime.getProvider(p.id);
+            if (!runtime) return null;
+            return <View key={p.id} style={{ gap: 12 }}>
+              <Text style={ui.title}>{p.name}</Text>
+              <View style={[ui.line, { flexWrap: 'wrap' }]}>
+                {[...runtime.catalog, ...runtime.genres].map((c, i) =>
+                  <Chip key={c.filter + i} label={c.title} onPress={() => navigation.navigate('Category', {
+                    filter: c.filter, title: c.title, providerId: p.id,
+                  })} />
+                )}
+              </View>
+            </View>;
+          })}
+        </ScrollView>
+      ) : loading ? <LoadingSpinner message="Searching…" /> : !results.length ? (
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+          <EmptyState icon={<SearchIcon color={ink.primary} size={28} />}
+            title={error ? 'Search unavailable' : 'No matches'} subtitle={error || 'Try another title or a different source.'}
+            actionLabel={error ? 'Try again' : 'Clear search'} onAction={error ? search : () => setQuery('')} />
+        </ScrollView>
+      ) : (
+        <>
+          <View style={{ marginVertical: 12 }}>
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: edge, gap: 8 }}>
+              {['All', 'Movies', 'Series'].map(f => <Chip key={f} active={filter === f}
+                label={f === 'All' ? 'All  ' + results.length : f} onPress={() => setFilter(f)} />)}
+            </ScrollView>
+            {!!error && <Text style={[ui.meta, { paddingHorizontal: edge }]}>{error}</Text>}
+          </View>
+          {shown.length ? <PosterGrid posts={shown} open={post => navigation.navigate('Detail', { post, provider: post.provider! })}
+            caption={post => sources.length > 1 ? sources.find(p => p.id === post.provider)?.name : undefined} />
+            : <EmptyState title="No matches in this filter" actionLabel="Show all" onAction={() => setFilter('All')} />}
+        </>
       )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: 16,
-    paddingBottom: 4,
-  },
-  headerTitle: {
-    color: '#E0E0E0',
-    fontSize: 26,
-    fontWeight: '800',
-  },
-  gridContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 80,
-  },
-  columnWrapper: {
-    justifyContent: 'flex-start',
-    gap: 10,
-  },
-  hintContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 100,
-  },
-  hintText: {
-    color: '#616161',
-    fontSize: 15,
-    textAlign: 'center',
-  },
-});

@@ -1,168 +1,60 @@
-import React from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  Image,
-  StatusBar,
-  StyleSheet,
-  Alert,
-} from 'react-native';
+import React, { useState } from 'react';
+import { View, ScrollView, StatusBar, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EmptyState } from '../components/common';
+import { BookmarkIcon, EmptyState } from '../components/common';
+import { Chip, ink, Masthead, useLayout } from '../components/common/Design';
+import { PosterGrid } from '../components/common/PosterGrid';
 import { useWatchlistStore } from '../store/useWatchlistStore';
-import { useSettingsStore } from '../store/useSettingsStore';
-import type { RootStackParamList, WatchlistItem } from '../types';
-
-type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+import { useHistoryStore } from '../store/useHistoryStore';
+import type { Post, RootStackParamList } from '../types';
 
 export default function WatchlistScreen() {
-  const navigation = useNavigation<NavigationProp>();
-  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { items, removeFromWatchlist } = useWatchlistStore();
-  const theme = useSettingsStore((s) => s.theme);
-  const bg = theme === 'amoled' ? '#000000' : '#0F0F0F';
-
-  const handlePress = (item: WatchlistItem) => {
-    navigation.navigate('Detail', {
-      post: item.post,
-      provider: item.provider,
-    });
-  };
-
-  const handleLongPress = (item: WatchlistItem) => {
-    Alert.alert('Remove from Watchlist', `Remove "${item.post.title}"?`, [
+  const { items: watched, removeItem } = useHistoryStore();
+  const { bg, edge } = useLayout();
+  const [history, setHistory] = useState(false);
+  // The most recent episode represents a series in History.
+  const latest = new Map<string, typeof watched[number]>();
+  for (const entry of watched) {
+    if (!latest.has(entry.post.link)) latest.set(entry.post.link, entry);
+  }
+  const entries = history ? Array.from(latest.values()) : items;
+  function remove(post: Post) {
+    Alert.alert(history ? 'Remove from history?' : 'Remove from saved titles?', post.title, [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => removeFromWatchlist(item.post.link),
-      },
+      { text: 'Remove', style: 'destructive', onPress: () => history ? removeItem(post.link) : removeFromWatchlist(post.link) },
     ]);
-  };
-
-  const renderItem = ({ item }: { item: WatchlistItem }) => (
-    <TouchableOpacity
-      style={styles.item}
-      onPress={() => handlePress(item)}
-      onLongPress={() => handleLongPress(item)}
-      activeOpacity={0.75}
-    >
-      <Image
-        source={{ uri: item.post.image }}
-        style={styles.poster}
-        resizeMode="cover"
-      />
-      <View style={styles.itemInfo}>
-        <Text style={styles.itemTitle} numberOfLines={2}>
-          {item.post.title}
-        </Text>
-        {item.mediaInfo?.genre && item.mediaInfo.genre.length > 0 && (
-          <Text style={styles.itemMeta} numberOfLines={1}>
-            {item.mediaInfo.genre.join(' • ')}
-          </Text>
-        )}
-        <Text style={styles.itemDate}>
-          Saved {new Date(item.addedAt).toLocaleDateString()}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  );
+  }
 
   return (
-    <View style={[styles.container, { backgroundColor: bg }]}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle="light-content" backgroundColor={bg} />
-
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top + 8, 40) },
-        ]}
-      >
-        <Text style={styles.headerTitle}>Library</Text>
-        {items.length > 0 && (
-          <Text style={styles.count}>{items.length} saved</Text>
-        )}
+      <Masthead title="Library" />
+      <View style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: edge, gap: 8 }}>
+          <Chip active={!history} label={'Saved  ' + items.length} onPress={() => setHistory(false)} />
+          <Chip active={history} label={'History  ' + latest.size} onPress={() => setHistory(true)} />
+        </ScrollView>
       </View>
-
-      {items.length === 0 ? (
-        <EmptyState
-          title="Library is Empty"
-          subtitle="Tap + Watchlist on any movie or series to save it here."
-        />
+      {entries.length ? (
+        <PosterGrid key={String(history)} posts={entries.map(item => ({ ...item.post, provider: item.provider }))}
+          open={post => navigation.navigate('Detail', { post, provider: post.provider! })} remove={remove}
+          progress={post => {
+            const recent = latest.get(post.link);
+            return recent && recent.duration > 0 ? recent.position / recent.duration : undefined;
+          }}
+          caption={post => history ? latest.get(post.link)?.episode?.title :
+            items.find(i => i.post.link === post.link)?.mediaInfo?.genre?.join(' · ')} />
       ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.post.link}
-          renderItem={renderItem}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-        />
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          <EmptyState icon={<BookmarkIcon color={ink.primary} size={28} />}
+            title={history ? 'No watch history' : 'Save something for later'}
+            subtitle={history ? 'Titles appear here as you watch.' : 'Tap Save on a movie or series to keep it here.'}
+            actionLabel="Browse titles" onAction={() => navigation.navigate('MainTabs', { screen: 'Home' })} />
+        </ScrollView>
       )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 12,
-  },
-  headerTitle: {
-    color: '#E0E0E0',
-    fontSize: 26,
-    fontWeight: '800',
-  },
-  count: {
-    color: '#616161',
-    fontSize: 13,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 80,
-  },
-  item: {
-    flexDirection: 'row',
-    backgroundColor: '#181818',
-    borderRadius: 12,
-    marginBottom: 10,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#222222',
-  },
-  poster: {
-    width: 80,
-    height: 116,
-    backgroundColor: '#1E1E1E',
-  },
-  itemInfo: {
-    flex: 1,
-    padding: 12,
-    justifyContent: 'center',
-  },
-  itemTitle: {
-    color: '#E0E0E0',
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  itemMeta: {
-    color: '#9E9E9E',
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  itemDate: {
-    color: '#616161',
-    fontSize: 11,
-  },
-});
